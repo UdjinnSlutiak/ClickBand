@@ -1,155 +1,321 @@
+/* =============================================================================
+   ClickBand — "Engine Room"
+   A steampunk design system: iron & walnut carcass, brass hardware, patina
+   indicators, parchment type. Surfaces are plates; controls are machined
+   hardware. Nothing is a floating rounded rectangle.
+   ============================================================================= */
+
+/* --- Raw materials -------------------------------------------------------- */
 :root {
-  --bg-deep: #0d0603;
-  --bg-paper: #1d120b;
-  --panel-bg: #2d1d13;
-  --panel-highlight: #3b2619;
-  --panel-border: #5c3415;
-  --text-primary: #f7e7c2;
-  --text-muted: #cfb37a;
-  --accent: #d4933f;
-  --accent-strong: #f3c25f;
-  --accent-dark: #6c3b16;
-  --danger: #b64233;
-  --warning: #e0b251;
-  --success: #7a9a5b;
-  --control-bg: #1a100a;
-  --control-border: #4a2d16;
-  --shadow-elevation: 0 25px 50px rgba(10, 4, 0, 0.6);
-  --body-background: radial-gradient(circle at top, rgba(112, 67, 29, 0.25), rgba(8, 5, 3, 0.95) 60%), var(--bg-deep);
-  --app-background: linear-gradient(145deg, rgba(32, 20, 13, 0.95), rgba(12, 7, 4, 0.85));
-  --button-gradient: linear-gradient(135deg, var(--accent-dark), var(--accent));
-  --button-disabled-gradient: linear-gradient(135deg, rgba(80, 58, 37, 0.9), rgba(59, 41, 28, 0.8));
-  --button-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 25px rgba(8, 3, 0, 0.8);
-  --button-disabled-shadow: none;
-  --button-hover-shadow: 0 20px 35px rgba(0, 0, 0, 0.5);
-  --input-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.6);
-  --panel-border-soft: rgba(210, 158, 92, 0.3);
-  --panel-border-strong: rgba(210, 158, 92, 0.35);
-  --error-bg: rgba(182, 66, 51, 0.2);
-  --error-border: rgba(182, 66, 51, 0.4);
-  --warning-bg: rgba(224, 178, 81, 0.13);
-  --warning-border: rgba(224, 178, 81, 0.35);
-  --success-bg: rgba(212, 147, 63, 0.15);
-  --success-border: rgba(212, 147, 63, 0.45);
-  --modal-backdrop: rgba(5, 2, 0, 0.85);
-  --tile-border: rgba(216, 161, 96, 0.25);
-  --tile-bg: rgba(17, 10, 6, 0.65);
-  --tile-hover: rgba(39, 23, 12, 0.85);
-  --tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 25px rgba(0, 0, 0, 0.45);
-  --chip-border: rgba(0, 0, 0, 0.2);
-  --chip-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
-  --surface-glow: rgba(16, 10, 6, 0.6);
-  --surface-button: rgba(17, 10, 6, 0.65);
-  --surface-button-border: rgba(216, 161, 96, 0.4);
-  --surface-button-disabled: rgba(37, 24, 16, 0.5);
-  --surface-button-disabled-text: rgba(255, 255, 255, 0.3);
-  --surface-button-border-muted: rgba(216, 161, 96, 0.2);
-  --surface-button-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 14px rgba(0, 0, 0, 0.45);
-  --ghost-bg: rgba(18, 11, 7, 0.55);
-  --ghost-border: rgba(212, 147, 63, 0.6);
-  --ghost-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  --switch-track: rgba(255, 255, 255, 0.2);
-  --switch-thumb: var(--panel-highlight);
-  --secondary-bg: rgba(14, 8, 5, 0.4);
-  --secondary-border: rgba(216, 161, 96, 0.5);
-  --danger-button-bg: rgba(45, 10, 6, 0.5);
-  --danger-button-border: rgba(182, 66, 51, 0.5);
-  --participant-avatar-border: rgba(0, 0, 0, 0.2);
-  --participant-avatar-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
-  --badge-default-bg: rgba(32, 21, 14, 0.8);
-  --badge-default-border: rgba(212, 147, 63, 0.5);
-  --badge-connected-bg: rgba(53, 67, 46, 0.6);
-  --badge-connected-border: rgba(122, 154, 91, 0.8);
-  --badge-warning-bg: rgba(64, 40, 15, 0.6);
-  --badge-warning-border: rgba(224, 178, 81, 0.5);
-  --badge-danger-bg: rgba(56, 17, 12, 0.65);
-  --badge-danger-border: rgba(182, 66, 51, 0.6);
-  --avatar-fallback-gradient: linear-gradient(145deg, #5b341b, #c08a3a);
-  --avatar-fallback-text: #f7e7c2;
+  /* Iron & coal */
+  --m-coal: #0c0a07;
+  --m-iron-900: #131009;
+  --m-iron-800: #1a150e;
+  --m-iron-700: #221b12;
+
+  /* Walnut & leather */
+  --m-wood-800: #2a2116;
+  --m-wood-700: #33281a;
+  --m-wood-600: #40321f;
+
+  /* Brass & copper */
+  --m-brass-700: #6d5116;
+  --m-brass-600: #8f6d20;
+  --m-brass-500: #b98f2e;
+  --m-brass-400: #d8ab48;
+  --m-brass-300: #edcb7e;
+  --m-brass-200: #f7e3b0;
+  --m-copper: #b4703d;
+
+  /* Oxides & patina */
+  --m-patina: #58917f;
+  --m-patina-dim: #3c6a5b;
+  --m-rust: #a8452e;
+  --m-amber: #d9a13b;
+
+  /* Parchment */
+  --m-parchment: #f2e4c6;
+  --m-parchment-dim: #c3ac81;
+  --m-parchment-faint: #8d7a5a;
+
+  /* --- Structural ------------------------------------------------------- */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+
+  --r-plate: 10px;
+  --r-hardware: 5px;
+  --r-well: 4px;
+
+  --font-display: 'Cinzel', 'IM Fell English', Georgia, serif;
+  --font-body: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --font-stamp: 'Special Elite', 'Courier New', ui-monospace, monospace;
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  --grain-opacity: 0.05;
+
+  /* --- Semantic (dark / Engine Room) ------------------------------------ */
+  --bg-deep: var(--m-coal);
+  --bg-paper: var(--m-iron-800);
+  --panel-bg: var(--m-wood-800);
+  --panel-highlight: var(--m-wood-700);
+  --panel-border: var(--m-brass-600);
+  --text-primary: var(--m-parchment);
+  --text-muted: var(--m-parchment-dim);
+  --accent: var(--m-brass-500);
+  --accent-strong: var(--m-brass-300);
+  --accent-dark: var(--m-brass-700);
+  --danger: #cf6a52;
+  --warning: var(--m-amber);
+  --success: #7fc0a9;
+  --control-bg: #100c07;
+  --control-border: var(--m-brass-700);
+
+  --body-background:
+    radial-gradient(ellipse 120% 80% at 50% -10%, rgba(185, 143, 46, 0.14), transparent 60%),
+    radial-gradient(ellipse 90% 60% at 50% 110%, rgba(88, 145, 127, 0.07), transparent 60%),
+    var(--m-coal);
+  --app-background: transparent;
+
+  --shadow-elevation: 0 18px 46px rgba(0, 0, 0, 0.6);
+
+  /* Brass hardware */
+  --button-gradient: linear-gradient(178deg, var(--m-brass-300) 0%, var(--m-brass-500) 42%, var(--m-brass-600) 58%, var(--m-brass-500) 100%);
+  --button-disabled-gradient: linear-gradient(178deg, #4a3d25, #33291a);
+  --button-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.55),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.4),
+    0 3px 0 var(--m-brass-700),
+    0 6px 14px rgba(0, 0, 0, 0.55);
+  --button-hover-shadow:
+    inset 0 1px 0 rgba(255, 245, 215, 0.7),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.4),
+    0 4px 0 var(--m-brass-700),
+    0 10px 22px rgba(0, 0, 0, 0.6);
+  --button-disabled-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --button-text: #2a1e08;
+  --input-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75), inset 0 -1px 0 rgba(216, 171, 72, 0.18);
+
+  --panel-border-soft: rgba(185, 143, 46, 0.34);
+  --panel-border-strong: rgba(216, 171, 72, 0.5);
+
+  /* Plates */
+  --plate-face:
+    linear-gradient(168deg, rgba(255, 226, 168, 0.06), transparent 42%),
+    linear-gradient(180deg, var(--m-wood-700), var(--m-wood-800) 55%, var(--m-iron-800));
+  --plate-edge:
+    inset 0 1px 0 rgba(247, 227, 176, 0.16),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.5),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.55);
+  --rivet-hi: #f0d79a;
+  --rivet-lo: #6a4d16;
+
+  --error-bg: rgba(168, 69, 46, 0.18);
+  --error-border: rgba(207, 106, 82, 0.5);
+  --warning-bg: rgba(217, 161, 59, 0.14);
+  --warning-border: rgba(217, 161, 59, 0.42);
+  --success-bg: rgba(88, 145, 127, 0.16);
+  --success-border: rgba(88, 145, 127, 0.5);
+  --modal-backdrop: rgba(6, 4, 2, 0.86);
+
+  --tile-border: rgba(185, 143, 46, 0.3);
+  --tile-bg: linear-gradient(180deg, rgba(51, 40, 26, 0.9), rgba(19, 16, 9, 0.92));
+  --tile-hover: linear-gradient(180deg, rgba(64, 50, 31, 0.95), rgba(26, 21, 14, 0.95));
+  --tile-shadow: inset 0 1px 0 rgba(247, 227, 176, 0.12), 0 8px 18px rgba(0, 0, 0, 0.5);
+  --chip-border: rgba(0, 0, 0, 0.45);
+  --chip-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+
+  --surface-glow: rgba(12, 9, 5, 0.55);
+  --surface-button: linear-gradient(180deg, #2c2317, #171208);
+  --surface-button-border: rgba(185, 143, 46, 0.45);
+  --surface-button-disabled: #1b160e;
+  --surface-button-disabled-text: rgba(242, 228, 198, 0.28);
+  --surface-button-border-muted: rgba(185, 143, 46, 0.22);
+  --surface-button-shadow: inset 0 1px 0 rgba(247, 227, 176, 0.14), 0 4px 10px rgba(0, 0, 0, 0.5);
+
+  --ghost-bg: linear-gradient(180deg, rgba(45, 35, 22, 0.9), rgba(20, 16, 10, 0.9));
+  --ghost-border: rgba(185, 143, 46, 0.55);
+  --ghost-shadow: inset 0 1px 0 rgba(247, 227, 176, 0.14), 0 4px 10px rgba(0, 0, 0, 0.45);
+
+  --switch-track: #0e0b06;
+  --switch-thumb: linear-gradient(180deg, var(--m-brass-300), var(--m-brass-600));
+
+  --secondary-bg: linear-gradient(180deg, rgba(45, 35, 22, 0.85), rgba(20, 16, 10, 0.9));
+  --secondary-border: rgba(185, 143, 46, 0.45);
+  --danger-button-bg: linear-gradient(180deg, rgba(80, 30, 20, 0.9), rgba(38, 14, 9, 0.92));
+  --danger-button-border: rgba(168, 69, 46, 0.6);
+
+  --participant-avatar-border: rgba(0, 0, 0, 0.5);
+  --participant-avatar-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(185, 143, 46, 0.35);
+
+  --badge-default-bg: linear-gradient(180deg, #2a2116, #14100a);
+  --badge-default-border: rgba(185, 143, 46, 0.45);
+  --badge-connected-bg: linear-gradient(180deg, rgba(46, 82, 71, 0.9), rgba(16, 32, 27, 0.9));
+  --badge-connected-border: rgba(88, 145, 127, 0.7);
+  --badge-warning-bg: linear-gradient(180deg, rgba(83, 58, 18, 0.9), rgba(32, 22, 8, 0.9));
+  --badge-warning-border: rgba(217, 161, 59, 0.6);
+  --badge-danger-bg: linear-gradient(180deg, rgba(78, 26, 16, 0.9), rgba(32, 10, 6, 0.9));
+  --badge-danger-border: rgba(168, 69, 46, 0.65);
+
+  --avatar-fallback-gradient: linear-gradient(160deg, var(--m-brass-400), var(--m-brass-700));
+  --avatar-fallback-text: #2a1e08;
+
+  /* Gauge */
+  --gauge-face: radial-gradient(circle at 50% 35%, #241d13, #0e0b06 70%);
+  --reel-housing: #0e0b06;
+  --lamp-off: radial-gradient(circle at 38% 32%, #4a3c24, #191309 70%);
+  --lamp-on: radial-gradient(circle at 38% 32%, #fff2cf, var(--m-brass-400) 45%, var(--m-brass-600) 75%);
+  --lamp-accent: radial-gradient(circle at 38% 32%, #ffffff, #ffe2a2 40%, var(--m-copper) 80%);
 }
 
+/* --- Light theme: "Blueprint & Parchment" -------------------------------- */
 :root[data-theme='light'] {
-  --bg-deep: #f5ede1;
-  --bg-paper: #fff9f0;
-  --panel-bg: #fff7ec;
-  --panel-highlight: #f0dfc8;
-  --panel-border: #d2a163;
-  --text-primary: #2f1b0c;
-  --text-muted: #8c6b44;
-  --accent: #c67c2d;
-  --accent-strong: #b06114;
-  --accent-dark: #8e4b1b;
-  --danger: #b94838;
-  --warning: #b4832b;
-  --success: #6b8b3f;
-  --control-bg: #fff4e5;
-  --control-border: #d8b892;
-  --shadow-elevation: 0 20px 40px rgba(158, 116, 71, 0.25);
-  --body-background: radial-gradient(circle at top, rgba(255, 231, 204, 0.85), rgba(243, 225, 205, 0.95) 60%), var(--bg-deep);
-  --app-background: linear-gradient(145deg, rgba(250, 236, 220, 0.95), rgba(237, 216, 195, 0.85));
-  --button-gradient: linear-gradient(135deg, #e6b980, #d97723);
-  --button-disabled-gradient: linear-gradient(135deg, rgba(214, 184, 146, 0.8), rgba(203, 161, 114, 0.6));
-  --button-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 10px 20px rgba(160, 124, 84, 0.4);
-  --button-disabled-shadow: none;
-  --button-hover-shadow: 0 16px 30px rgba(123, 82, 36, 0.35);
-  --input-shadow: inset 0 1px 4px rgba(205, 168, 130, 0.5);
-  --panel-border-soft: rgba(200, 150, 90, 0.4);
-  --panel-border-strong: rgba(200, 150, 90, 0.6);
-  --error-bg: rgba(185, 72, 56, 0.15);
-  --error-border: rgba(185, 72, 56, 0.45);
-  --warning-bg: rgba(194, 135, 42, 0.16);
-  --warning-border: rgba(194, 135, 42, 0.4);
-  --success-bg: rgba(216, 170, 98, 0.16);
-  --success-border: rgba(216, 170, 98, 0.45);
-  --modal-backdrop: rgba(248, 240, 230, 0.9);
-  --tile-border: rgba(193, 148, 95, 0.5);
-  --tile-bg: rgba(252, 245, 233, 0.9);
-  --tile-hover: rgba(243, 229, 207, 0.95);
-  --tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 10px 25px rgba(166, 125, 85, 0.3);
-  --chip-border: rgba(160, 120, 80, 0.4);
-  --chip-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.5);
-  --surface-glow: rgba(255, 247, 236, 0.95);
-  --surface-button: rgba(255, 239, 220, 0.85);
-  --surface-button-border: rgba(184, 132, 78, 0.5);
-  --surface-button-disabled: rgba(230, 210, 190, 0.7);
-  --surface-button-disabled-text: rgba(92, 65, 40, 0.5);
-  --surface-button-border-muted: rgba(184, 132, 78, 0.3);
-  --surface-button-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 6px 14px rgba(189, 146, 100, 0.4);
-  --ghost-bg: rgba(255, 248, 236, 0.85);
-  --ghost-border: rgba(199, 143, 81, 0.8);
-  --ghost-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --switch-track: rgba(125, 90, 55, 0.25);
-  --switch-thumb: #f3d7b5;
-  --secondary-bg: rgba(255, 246, 232, 0.85);
-  --secondary-border: rgba(199, 143, 81, 0.8);
-  --danger-button-bg: rgba(255, 228, 222, 0.9);
-  --danger-button-border: rgba(191, 93, 81, 0.7);
-  --participant-avatar-border: rgba(164, 126, 85, 0.6);
-  --participant-avatar-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.5);
-  --badge-default-bg: rgba(255, 248, 236, 0.9);
-  --badge-default-border: rgba(199, 143, 81, 0.8);
-  --badge-connected-bg: rgba(209, 229, 200, 0.9);
-  --badge-connected-border: rgba(134, 160, 101, 0.8);
-  --badge-warning-bg: rgba(255, 241, 214, 0.9);
-  --badge-warning-border: rgba(204, 157, 86, 0.7);
-  --badge-danger-bg: rgba(255, 228, 224, 0.9);
-  --badge-danger-border: rgba(191, 93, 81, 0.7);
-  --avatar-fallback-gradient: linear-gradient(145deg, #f4d6a3, #dca15c);
-  --avatar-fallback-text: #3a240c;
+  --grain-opacity: 0.035;
+
+  --bg-deep: #e8dcc4;
+  --bg-paper: #f6edd9;
+  --panel-bg: #f3e8d0;
+  --panel-highlight: #fbf4e4;
+  --panel-border: #a8813a;
+  --text-primary: #2b1e0e;
+  --text-muted: #6f5a38;
+  --accent: #9a7526;
+  --accent-strong: #6f5117;
+  --accent-dark: #5a4112;
+  --danger: #97382a;
+  --warning: #8a6519;
+  --success: #2f6b59;
+  --control-bg: #fdf7e9;
+  --control-border: #bda06a;
+
+  --body-background:
+    radial-gradient(ellipse 120% 80% at 50% -10%, rgba(168, 129, 58, 0.16), transparent 60%),
+    radial-gradient(ellipse 90% 60% at 50% 110%, rgba(47, 107, 89, 0.08), transparent 60%),
+    var(--bg-deep);
+
+  --shadow-elevation: 0 16px 36px rgba(112, 84, 43, 0.28);
+
+  --button-gradient: linear-gradient(178deg, #f3d99b 0%, #c9a03f 45%, #a9822c 58%, #c9a03f 100%);
+  --button-disabled-gradient: linear-gradient(178deg, #ded0b4, #c9b998);
+  --button-shadow:
+    inset 0 1px 0 rgba(255, 250, 235, 0.85),
+    inset 0 -2px 0 rgba(90, 65, 18, 0.28),
+    0 3px 0 #8d6c22,
+    0 6px 14px rgba(112, 84, 43, 0.35);
+  --button-hover-shadow:
+    inset 0 1px 0 rgba(255, 252, 242, 0.95),
+    inset 0 -2px 0 rgba(90, 65, 18, 0.28),
+    0 4px 0 #8d6c22,
+    0 10px 20px rgba(112, 84, 43, 0.4);
+  --button-text: #2e2109;
+  --input-shadow: inset 0 2px 5px rgba(140, 112, 70, 0.35);
+
+  --panel-border-soft: rgba(168, 129, 58, 0.45);
+  --panel-border-strong: rgba(168, 129, 58, 0.65);
+
+  --plate-face:
+    linear-gradient(168deg, rgba(255, 255, 255, 0.6), transparent 45%),
+    linear-gradient(180deg, #fbf4e4, #f0e4ca 60%, #e6d8ba);
+  --plate-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px rgba(168, 129, 58, 0.35),
+    inset 0 -2px 6px rgba(150, 120, 75, 0.22);
+  --rivet-hi: #fffaf0;
+  --rivet-lo: #9a7526;
+
+  --error-bg: rgba(151, 56, 42, 0.12);
+  --error-border: rgba(151, 56, 42, 0.4);
+  --warning-bg: rgba(138, 101, 25, 0.12);
+  --warning-border: rgba(138, 101, 25, 0.38);
+  --success-bg: rgba(47, 107, 89, 0.12);
+  --success-border: rgba(47, 107, 89, 0.4);
+  --modal-backdrop: rgba(232, 220, 196, 0.88);
+
+  --tile-border: rgba(168, 129, 58, 0.4);
+  --tile-bg: linear-gradient(180deg, #fffaf0, #f0e5cd);
+  --tile-hover: linear-gradient(180deg, #fffdf7, #f7eeda);
+  --tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 18px rgba(150, 120, 75, 0.22);
+  --chip-border: rgba(120, 92, 50, 0.35);
+  --chip-shadow: inset 0 2px 5px rgba(255, 255, 255, 0.6), inset 0 -1px 0 rgba(120, 92, 50, 0.2);
+
+  --surface-glow: rgba(255, 250, 238, 0.75);
+  --surface-button: linear-gradient(180deg, #fdf6e6, #eee0c4);
+  --surface-button-border: rgba(168, 129, 58, 0.5);
+  --surface-button-disabled: #e6dcc6;
+  --surface-button-disabled-text: rgba(70, 52, 26, 0.4);
+  --surface-button-border-muted: rgba(168, 129, 58, 0.28);
+  --surface-button-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 10px rgba(150, 120, 75, 0.22);
+
+  --ghost-bg: linear-gradient(180deg, #fdf7e8, #f0e4ca);
+  --ghost-border: rgba(154, 117, 38, 0.6);
+  --ghost-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 10px rgba(150, 120, 75, 0.2);
+
+  --switch-track: #cdbb97;
+  --switch-thumb: linear-gradient(180deg, #fff6e2, #c9a03f);
+
+  --secondary-bg: linear-gradient(180deg, #fdf7e8, #f0e4ca);
+  --secondary-border: rgba(154, 117, 38, 0.5);
+  --danger-button-bg: linear-gradient(180deg, #f8e0d9, #efcabf);
+  --danger-button-border: rgba(151, 56, 42, 0.5);
+
+  --participant-avatar-border: rgba(120, 92, 50, 0.5);
+  --participant-avatar-shadow: inset 0 2px 5px rgba(255, 255, 255, 0.5), 0 0 0 2px rgba(168, 129, 58, 0.4);
+
+  --badge-default-bg: linear-gradient(180deg, #fdf7e8, #ece0c6);
+  --badge-default-border: rgba(154, 117, 38, 0.55);
+  --badge-connected-bg: linear-gradient(180deg, #dcece5, #c4ddd3);
+  --badge-connected-border: rgba(47, 107, 89, 0.5);
+  --badge-warning-bg: linear-gradient(180deg, #fbeed0, #f2e0b4);
+  --badge-warning-border: rgba(138, 101, 25, 0.5);
+  --badge-danger-bg: linear-gradient(180deg, #f8e0d9, #f0cbc1);
+  --badge-danger-border: rgba(151, 56, 42, 0.5);
+
+  --avatar-fallback-gradient: linear-gradient(160deg, #e2c079, #a8813a);
+  --avatar-fallback-text: #2b1e0e;
+
+  --gauge-face: radial-gradient(circle at 50% 35%, #fdf8ea, #e8dcc0 72%);
+  --reel-housing: #e3d5b6;
+  --lamp-off: radial-gradient(circle at 38% 32%, #ded0b0, #bfae8b 70%);
+  --lamp-on: radial-gradient(circle at 38% 32%, #fffdf5, #e0b64f 45%, #a8813a 78%);
+  --lamp-accent: radial-gradient(circle at 38% 32%, #ffffff, #f0c98c 40%, #b4703d 80%);
 }
 
+/* --- Base ---------------------------------------------------------------- */
 * {
   box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   background: var(--body-background);
+  background-attachment: fixed;
   color: var(--text-primary);
-  font-family: 'Cinzel', 'IM Fell English', 'Georgia', serif;
-  line-height: 1.5;
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.55;
   font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Machine-room grain over everything, non-interactive. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background-image: var(--grain);
+  opacity: var(--grain-opacity);
+  mix-blend-mode: overlay;
 }
 
 #app {
@@ -158,38 +324,116 @@ body {
   background: var(--app-background);
 }
 
-button {
-  border: 1px solid var(--panel-border);
-  border-radius: 999px;
-  padding: 0.65rem 1.5rem;
-  background: var(--button-gradient);
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  margin: 0;
   color: var(--text-primary);
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.2s ease;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
-  box-shadow: var(--button-shadow);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 -1px 0 rgba(247, 227, 176, 0.12);
 }
 
-button:disabled {
-  background: var(--button-disabled-gradient);
-  cursor: not-allowed;
-  opacity: 0.6;
-  box-shadow: var(--button-disabled-shadow);
+:root[data-theme='light'] h1,
+:root[data-theme='light'] h2,
+:root[data-theme='light'] h3 {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8), 0 -1px 0 rgba(120, 92, 50, 0.15);
+}
+
+/* Small stamped label — the "engraved brass tag" of the system. */
+.eyebrow {
+  font-family: var(--font-stamp);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* --- Plates: the one surface primitive ----------------------------------- */
+.plate {
+  position: relative;
+  background: var(--plate-face);
+  border: 1px solid var(--panel-border-soft);
+  border-radius: var(--r-plate);
+  box-shadow: var(--plate-edge), var(--shadow-elevation);
+}
+
+/* Four corner rivets, drawn not imported. */
+.plate::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 50% 45%, var(--rivet-hi) 0 1.1px, var(--rivet-lo) 1.1px 2.7px, transparent 2.9px),
+    radial-gradient(circle at 50% 45%, var(--rivet-hi) 0 1.1px, var(--rivet-lo) 1.1px 2.7px, transparent 2.9px),
+    radial-gradient(circle at 50% 45%, var(--rivet-hi) 0 1.1px, var(--rivet-lo) 1.1px 2.7px, transparent 2.9px),
+    radial-gradient(circle at 50% 45%, var(--rivet-hi) 0 1.1px, var(--rivet-lo) 1.1px 2.7px, transparent 2.9px);
+  background-size: 8px 8px;
+  background-repeat: no-repeat;
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+  opacity: 0.85;
+}
+
+/* --- Hardware: buttons ---------------------------------------------------- */
+button {
+  font-family: var(--font-display);
+  border: 1px solid var(--accent-dark);
+  border-radius: var(--r-hardware);
+  padding: 0.6rem 1.25rem;
+  background: var(--button-gradient);
+  color: var(--button-text);
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.15s ease, filter 0.15s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 0 rgba(255, 240, 205, 0.45);
+  box-shadow: var(--button-shadow);
 }
 
 button:not(:disabled):hover {
   transform: translateY(-1px);
   box-shadow: var(--button-hover-shadow);
+  filter: brightness(1.05);
 }
 
+/* Hardware depresses; it does not float away. */
+button:not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 240, 200, 0.2),
+    0 1px 0 var(--accent-dark);
+}
+
+button:disabled {
+  background: var(--button-disabled-gradient);
+  color: var(--surface-button-disabled-text);
+  border-color: var(--surface-button-border-muted);
+  cursor: not-allowed;
+  text-shadow: none;
+  box-shadow: var(--button-disabled-shadow);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+/* --- Hardware: wells (inputs) -------------------------------------------- */
 input,
 select {
-  border-radius: 0.75rem;
+  font-family: var(--font-body);
+  border-radius: var(--r-well);
   border: 1px solid var(--control-border);
-  padding: 0.75rem 1rem;
+  padding: 0.6rem 0.85rem;
   font-size: 1rem;
   width: 100%;
   background: var(--control-bg);
@@ -197,8 +441,194 @@ select {
   box-shadow: var(--input-shadow);
 }
 
+select {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%),
+    linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+  background-position: calc(100% - 16px) calc(50% + 2px), calc(100% - 11px) calc(50% + 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
 input:focus,
 select:focus {
-  outline: 2px solid var(--accent);
+  outline: none;
   border-color: var(--accent);
+  box-shadow: var(--input-shadow), 0 0 0 2px rgba(185, 143, 46, 0.28);
+}
+
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 0;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--control-border);
+  background: linear-gradient(180deg, #0a0805, #1d1710);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, var(--m-brass-200), var(--m-brass-500) 55%, var(--m-brass-700));
+  border: 1px solid var(--accent-dark);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6), inset 0 -2px 3px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, var(--m-brass-200), var(--m-brass-500) 55%, var(--m-brass-700));
+  border: 1px solid var(--accent-dark);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+  cursor: grab;
+}
+
+input[type='range']:active::-webkit-slider-thumb {
+  cursor: grabbing;
+}
+
+::placeholder {
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* --- Tooltips: how icon-only hardware explains itself --------------------
+   Applied as .tip[data-tip="…"]. Shows on hover AND keyboard focus, so the
+   label is recoverable by pointer, keyboard and screen reader alike (every
+   .tip control also carries a real aria-label).
+   ------------------------------------------------------------------------ */
+.tip {
+  position: relative;
+}
+
+.tip::after,
+.tip::before {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(3px);
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s;
+  z-index: 40;
+}
+
+.tip::after {
+  content: attr(data-tip);
+  white-space: nowrap;
+  font-family: var(--font-stamp);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  background: var(--badge-default-bg);
+  border: 1px solid var(--badge-default-border);
+  border-radius: var(--r-well);
+  padding: 0.35rem 0.6rem;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  text-shadow: none;
+}
+
+/* Brass pin pointing at the control. */
+.tip::before {
+  content: '';
+  bottom: calc(100% + 4px);
+  width: 7px;
+  height: 7px;
+  background: var(--badge-default-bg);
+  border-right: 1px solid var(--badge-default-border);
+  border-bottom: 1px solid var(--badge-default-border);
+  transform: translateX(-50%) translateY(3px) rotate(45deg);
+}
+
+.tip:hover::after,
+.tip:hover::before,
+.tip:focus-visible::after,
+.tip:focus-visible::before,
+/* :focus-within covers the sound switch, where focus lands on the input inside the label. */
+.tip:focus-within::after,
+.tip:focus-within::before {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.tip:hover::before,
+.tip:focus-visible::before,
+.tip:focus-within::before {
+  transform: translateX(-50%) translateY(0) rotate(45deg);
+}
+
+/* Controls at a panel edge anchor their tooltip to that edge instead of
+   centring it, so the label never hangs outside the plate. */
+.tip--start::after {
+  left: 0;
+  transform: translateX(0) translateY(3px);
+}
+
+.tip--start::before {
+  left: 20px;
+}
+
+.tip--start:hover::after,
+.tip--start:focus-visible::after,
+.tip--start:focus-within::after {
+  transform: translateX(0) translateY(0);
+}
+
+.tip--end::after {
+  left: auto;
+  right: 0;
+  transform: translateX(0) translateY(3px);
+}
+
+.tip--end::before {
+  left: auto;
+  right: 20px;
+  transform: translateX(0) translateY(3px) rotate(45deg);
+}
+
+.tip--end:hover::after,
+.tip--end:focus-visible::after,
+.tip--end:focus-within::after {
+  transform: translateX(0) translateY(0);
+}
+
+.tip--end:hover::before,
+.tip--end:focus-visible::before,
+.tip--end:focus-within::before {
+  transform: translateX(0) translateY(0) rotate(45deg);
+}
+
+/* A control reduced to its icon: square, centred, no label metrics. */
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  letter-spacing: normal;
+  text-transform: none;
 }

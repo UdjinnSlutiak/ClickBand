@@ -1,7 +1,7 @@
 <template>
   <div class="modal-backdrop">
-    <div class="modal">
-      <header>
+    <div class="modal plate" role="dialog" aria-modal="true">
+      <header class="modal__head">
         <p class="eyebrow">{{ t('instrumentModal.eyebrow') }}</p>
         <h2>{{ t('instrumentModal.title') }}</h2>
         <p class="hint">{{ t('instrumentModal.hint') }}</p>
@@ -49,83 +49,104 @@ const { t } = useLocalization();
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: var(--sp-4);
   z-index: 1000;
 }
 
 .modal {
-  background: linear-gradient(150deg, var(--panel-bg), var(--panel-highlight));
-  border-radius: 1.5rem;
-  max-width: 560px;
+  max-width: 620px;
   width: 100%;
-  padding: 1.75rem;
+  padding: var(--sp-5);
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  box-shadow: var(--shadow-elevation);
-  border: 1px solid var(--panel-border-strong);
+  gap: var(--sp-4);
+  max-height: 90vh;
+  overflow-y: auto;
 }
 
-header .eyebrow {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin: 0;
+.modal__head {
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--panel-border-soft);
 }
 
-header h2 {
-  margin: 0.25rem 0;
+.modal__head h2 {
+  margin: 2px 0 0.35rem;
+  font-size: 1.45rem;
 }
 
 .hint {
   margin: 0;
   color: var(--text-muted);
+  font-size: 0.92rem;
 }
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sp-3);
 }
 
+/* Equal-height tiles: icon chip, then label pinned to a shared baseline. */
 .tile {
-  border: 1px solid var(--tile-border);
-  border-radius: 1rem;
-  padding: 0.85rem;
-  background: var(--tile-bg);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.35rem;
+  justify-content: flex-start;
+  gap: var(--sp-2);
+  min-height: 116px;
+  padding: var(--sp-3);
+  border: 1px solid var(--tile-border);
+  border-radius: var(--r-plate);
+  background: var(--tile-bg);
+  box-shadow: var(--tile-shadow);
+  color: var(--text-primary);
   text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
   text-transform: none;
   letter-spacing: normal;
-  color: var(--text-primary);
-  box-shadow: var(--tile-shadow);
+  text-shadow: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
 
 .tile:hover {
-  border-color: var(--accent-strong);
+  border-color: var(--accent);
   background: var(--tile-hover);
   transform: translateY(-2px);
+  box-shadow: var(--tile-shadow);
+  filter: none;
+}
+
+.tile:active {
+  transform: translateY(0);
 }
 
 .tile strong {
-  font-size: 1rem;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--text-primary);
+  margin-top: auto;
 }
 
 .icon-chip {
-  width: 48px;
-  height: 48px;
-  border-radius: 0.75rem;
+  width: 46px;
+  height: 46px;
+  border-radius: var(--r-hardware);
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: var(--chip-shadow);
   border: 1px solid var(--chip-border);
+}
+
+@media (max-width: 520px) {
+  .modal {
+    padding: var(--sp-4);
+  }
+
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  }
 }
 </style>

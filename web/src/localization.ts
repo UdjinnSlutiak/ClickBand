@@ -5,7 +5,9 @@ export type Locale = 'en' | 'uk';
 const LOCALE_STORAGE_KEY = 'clickband-locale';
 
 const EN_MESSAGES = {
+  'app.tagline': 'Synchronised metronome works',
   'locale.label': 'Language',
+  'locale.switchTo': 'Switch to {language}',
   'locale.enLabel': 'English',
   'locale.ukLabel': 'Українська',
   'createRoom.eyebrow': 'Create a room',
@@ -21,11 +23,13 @@ const EN_MESSAGES = {
   'metronome.eyebrow': 'Room',
   'metronome.tempoLabel': 'Tempo',
   'metronome.bpmLabel': 'BPM',
-  'metronome.decreaseTempo': 'Decrease tempo',
-  'metronome.increaseTempo': 'Increase tempo',
   'metronome.applyTempo': 'Apply tempo',
   'metronome.timeSignatureLabel': 'Time signature',
+  'metronome.beatsPerBar': 'Beats per bar',
+  'metronome.beatUnit': 'Beat unit',
   'metronome.beatLabel': 'Beat {count}',
+  'metronome.stateRunning': 'Running',
+  'metronome.stateStopped': 'At rest',
   'metronome.start': 'Start',
   'metronome.stop': 'Stop',
   'metronome.soundEnabled': 'Sound enabled',
@@ -65,7 +69,9 @@ type TranslationMap = Record<Locale, Record<TranslationKey, string>>;
 const TRANSLATIONS: TranslationMap = {
   en: EN_MESSAGES,
   uk: {
+    'app.tagline': 'Синхронний метрономний цех',
     'locale.label': 'Мова',
+    'locale.switchTo': 'Перемкнути на {language}',
     'locale.enLabel': 'Англійська',
     'locale.ukLabel': 'Українська',
     'createRoom.eyebrow': 'Створити кімнату',
@@ -81,11 +87,13 @@ const TRANSLATIONS: TranslationMap = {
     'metronome.eyebrow': 'Кімната',
     'metronome.tempoLabel': 'Темп',
     'metronome.bpmLabel': 'BPM',
-    'metronome.decreaseTempo': 'Зменшити темп',
-    'metronome.increaseTempo': 'Збільшити темп',
     'metronome.applyTempo': 'Застосувати темп',
     'metronome.timeSignatureLabel': 'Розмір',
+    'metronome.beatsPerBar': 'Долей у такті',
+    'metronome.beatUnit': 'Тривалість долі',
     'metronome.beatLabel': 'Доля {count}',
+    'metronome.stateRunning': 'Працює',
+    'metronome.stateStopped': 'Зупинено',
     'metronome.start': 'Старт',
     'metronome.stop': 'Стоп',
     'metronome.soundEnabled': 'Звук увімкнено',
@@ -119,9 +127,10 @@ const TRANSLATIONS: TranslationMap = {
   }
 };
 
+/** Cycle order of the flag button; first entry is the default. */
 export const localeOptions = [
-  { value: 'en' as Locale, label: EN_MESSAGES['locale.enLabel'] },
-  { value: 'uk' as Locale, label: EN_MESSAGES['locale.ukLabel'] }
+  { value: 'en' as Locale, label: EN_MESSAGES['locale.enLabel'], flag: 'circle-flags:us' },
+  { value: 'uk' as Locale, label: EN_MESSAGES['locale.ukLabel'], flag: 'circle-flags:ua' }
 ];
 
 const currentLocale = ref<Locale>(resolveStoredLocale());

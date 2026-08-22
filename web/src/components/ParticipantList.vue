@@ -1,10 +1,8 @@
 <template>
-  <section class="panel">
+  <section class="panel plate">
     <header class="panel__header">
-      <div>
-        <p class="eyebrow">{{ t('participants.eyebrow') }}</p>
-        <h2>{{ participants.length }}</h2>
-      </div>
+      <p class="eyebrow">{{ t('participants.eyebrow') }}</p>
+      <span class="crew-count">{{ participants.length }}</span>
     </header>
 
     <ul v-if="participants.length" class="participant-list">
@@ -12,7 +10,7 @@
         <div class="avatar" :style="getAvatarStyle(participant)">
           <Icon :icon="getInstrument(participant)?.icon || defaultIcon" height="22" />
         </div>
-        <div>
+        <div class="who">
           <p class="name">{{ participant.displayName }}</p>
           <p class="time">{{ t('participants.joined', { time: formatRelative(participant.joinedAt) }) }}</p>
         </div>
@@ -31,7 +29,7 @@ import { INSTRUMENTS, type InstrumentOption } from '@/constants/instruments';
 import type { Participant } from '@/types';
 import { useLocalization } from '@/localization';
 
-const props = defineProps<{
+defineProps<{
   participants: Participant[];
 }>();
 
@@ -74,30 +72,35 @@ function getAvatarStyle(participant: Participant) {
 
 <style scoped>
 .panel {
-  background: linear-gradient(160deg, var(--panel-bg), var(--panel-highlight));
-  border-radius: 1.5rem;
-  padding: 1.75rem;
-  box-shadow: var(--shadow-elevation);
+  padding: var(--sp-5);
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  border: 1px solid var(--panel-border-soft);
+  gap: var(--sp-4);
 }
 
 .panel__header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
-  color: var(--text-primary);
+  gap: var(--sp-4);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--panel-border-soft);
 }
 
-.eyebrow {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin-bottom: 0.25rem;
+/* Crew count as a stamped brass counter, not a stray heading. */
+.crew-count {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--accent-strong);
+  padding: 0.3rem 0.6rem;
+  min-width: 34px;
+  text-align: center;
+  border-radius: var(--r-well);
+  background: var(--control-bg);
+  border: 1px solid var(--surface-button-border-muted);
+  box-shadow: var(--input-shadow);
 }
 
 .participant-list {
@@ -106,36 +109,73 @@ function getAvatarStyle(participant: Participant) {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
 }
 
 .participant-list li {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px dashed var(--surface-button-border-muted);
 }
 
+.participant-list li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.participant-list li:first-child {
+  padding-top: 0;
+}
+
+/* Brass-bezelled crew badge. */
 .avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: 999px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  font-weight: 700;
   box-shadow: var(--participant-avatar-shadow);
   border: 1px solid var(--participant-avatar-border);
 }
 
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
 .name {
+  margin: 0;
+  font-family: var(--font-display);
   font-weight: 600;
+  font-size: 0.98rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .time {
+  margin: 0;
+  font-family: var(--font-stamp);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--text-muted);
-  font-size: 0.85rem;
 }
 
 .empty {
+  margin: 0;
   color: var(--text-muted);
+  font-style: italic;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    padding: var(--sp-4);
+  }
 }
 </style>

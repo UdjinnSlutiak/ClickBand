@@ -3,19 +3,47 @@
     <div v-if="shareFeedback" class="toast">
       {{ shareFeedback }}
     </div>
+
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__text">
+          <span class="brand__name">ClickBand</span>
+          <span class="brand__tag">{{ t('app.tagline') }}</span>
+        </span>
+      </div>
+      <div class="masthead__switches">
+        <button
+          type="button"
+          class="switch-plate switch-plate--icon tip"
+          :data-tip="themeLabel"
+          :aria-label="themeLabel"
+          @click="toggleTheme"
+        >
+          <Icon :icon="themeIcon" height="18" />
+        </button>
+        <button
+          type="button"
+          class="switch-plate switch-plate--icon tip tip--end"
+          :data-tip="t('locale.switchTo', { language: nextLocale.label })"
+          :aria-label="t('locale.switchTo', { language: nextLocale.label })"
+          @click="cycleLocale"
+        >
+          <Icon :icon="currentLocale.flag" height="20" />
+        </button>
+      </div>
+    </header>
     <section v-if="!isConnected" class="grid">
       <CreateRoomForm :loading="isCreatingRoom" @submit="handleCreateRoom" />
 
-      <section class="panel">
+      <section class="panel plate">
         <header class="panel__header">
-          <div>
-            <p class="eyebrow">{{ t('joinRoom.eyebrow') }}</p>
-            <h2>{{ t('joinRoom.title') }}</h2>
-          </div>
+          <p class="eyebrow">{{ t('joinRoom.eyebrow') }}</p>
+          <h2>{{ t('joinRoom.title') }}</h2>
         </header>
         <form class="form-grid" @submit.prevent="handleJoinSubmit">
           <label>
-            {{ t('joinRoom.roomIdLabel') }}
+            <span class="eyebrow">{{ t('joinRoom.roomIdLabel') }}</span>
             <input v-model="roomIdInput" required :placeholder="t('joinRoom.roomIdPlaceholder')" />
           </label>
           <button type="submit" :disabled="joiningRoom">{{ t('joinRoom.submit') }}</button>
@@ -34,7 +62,7 @@
         :is-busy="mutationBusy"
         :current-beat="currentBeat"
         :audio-ready="audioReady"
-        :theme="theme"
+        :instrument-icon="selectedInstrument?.icon"
         @start="handleStart"
         @stop="handleStop"
         @tempo-change="handleTempoChange"
@@ -43,7 +71,6 @@
         @share="handleShareRoom"
         @change-instrument="handleChangeInstrument"
         @leave="handleLeaveRoom"
-        @toggle-theme="toggleTheme"
       />
     </section>
 
@@ -59,6 +86,7 @@
 
 <script setup lang="ts">
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr';
+import { Icon } from '@iconify/vue';
 import { nanoid } from 'nanoid';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import CreateRoomForm from '@/components/CreateRoomForm.vue';
@@ -98,7 +126,20 @@ interface ClockSample {
 const initialRoute = resolveInitialRoute();
 const clientId = ref(nanoid());
 const roomIdInput = ref(initialRoute.roomId);
-const { t } = useLocalization();
+const { t, locale, setLocale, localeOptions } = useLocalization();
+
+const currentLocale = computed(
+  () => localeOptions.find((option) => option.value === locale.value) ?? localeOptions[0]
+);
+/** The flag button cycles rather than opening a list — two locales, one tap. */
+const nextLocale = computed(() => {
+  const index = localeOptions.findIndex((option) => option.value === locale.value);
+  return localeOptions[(index + 1) % localeOptions.length];
+});
+
+function cycleLocale() {
+  setLocale(nextLocale.value.value);
+}
 const roomState = ref<RoomState | null>(null);
 const participants = ref<Participant[]>([]);
 const inviteUrl = ref<string | null>(null);
@@ -133,6 +174,10 @@ const selectedInstrument = ref<InstrumentOption | null>(
 );
 const showInstrumentModal = ref(false);
 const theme = ref<ThemeMode>(resolveStoredTheme());
+const themeLabel = computed(() => (theme.value === 'dark' ? t('theme.light') : t('theme.dark')));
+const themeIcon = computed(() =>
+  theme.value === 'dark' ? 'mdi:weather-sunny' : 'mdi:weather-night'
+);
 watch(
   theme,
   (next) => {
@@ -626,94 +671,213 @@ function resolveInitialRoute(): { roomId: string; instrumentId?: string } {
 
 <style scoped>
 .app-shell {
-  padding: 2.5rem 1.25rem;
+  padding: var(--sp-6) var(--sp-4) var(--sp-7);
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  max-width: 640px;
+  gap: var(--sp-5);
+  max-width: 760px;
   margin: 0 auto;
 }
 
-.grid {
+/* --- Masthead: brand + global switches ----------------------------------- */
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* A brass escapement wheel, drawn with a conic gradient. */
+.brand__mark {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, var(--bg-deep) 0 26%, transparent 27%),
+    conic-gradient(
+      from 0deg,
+      var(--m-brass-300) 0 6%, var(--m-brass-700) 6% 12.5%,
+      var(--m-brass-300) 12.5% 18.5%, var(--m-brass-700) 18.5% 25%,
+      var(--m-brass-300) 25% 31%, var(--m-brass-700) 31% 37.5%,
+      var(--m-brass-300) 37.5% 43.5%, var(--m-brass-700) 43.5% 50%,
+      var(--m-brass-300) 50% 56%, var(--m-brass-700) 56% 62.5%,
+      var(--m-brass-300) 62.5% 68.5%, var(--m-brass-700) 68.5% 75%,
+      var(--m-brass-300) 75% 81%, var(--m-brass-700) 81% 87.5%,
+      var(--m-brass-300) 87.5% 93.5%, var(--m-brass-700) 93.5% 100%
+    );
+  border: 1px solid var(--accent-dark);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 0 6px rgba(0, 0, 0, 0.4);
+}
+
+.brand__text {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  line-height: 1.15;
+  min-width: 0;
 }
 
-.grid.single {
-  flex-direction: column;
-}
-
-.panel {
-  background: linear-gradient(160deg, var(--panel-bg), var(--panel-highlight));
-  border-radius: 1.5rem;
-  padding: 1.75rem;
-  box-shadow: var(--shadow-elevation);
-  border: 1px solid var(--panel-border-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.panel__header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  color: var(--text-primary);
-}
-
-.eyebrow {
+.brand__name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.75rem;
+  color: var(--accent-strong);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.brand__tag {
+  font-family: var(--font-stamp);
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
   color: var(--text-muted);
 }
 
+.masthead__switches {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.switch-plate {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  font-family: var(--font-stamp);
+  font-size: 0.64rem;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  background: var(--ghost-bg);
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--r-hardware);
+  box-shadow: var(--ghost-shadow);
+  text-shadow: none;
+}
+
+.switch-plate:not(:disabled):hover {
+  filter: brightness(1.12);
+  transform: none;
+  box-shadow: var(--ghost-shadow);
+}
+
+.switch-plate__icon {
+  font-size: 0.9rem;
+  color: var(--accent-strong);
+}
+
+.switch-plate--icon {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+  color: var(--accent-strong);
+}
+
+/* --- Layout -------------------------------------------------------------- */
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.panel {
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.panel__header {
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--panel-border-soft);
+}
+
+.panel__header h2 {
+  font-size: 1.45rem;
+  margin-top: 2px;
+}
+
 .form-grid {
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
 }
 
 .error {
+  margin: 0;
   color: var(--text-primary);
   background: var(--error-bg);
-  padding: 0.85rem 1.1rem;
-  border-radius: 1rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--r-well);
   border: 1px solid var(--error-border);
+  border-left: 3px solid var(--danger);
+  font-size: 0.92rem;
 }
 
 .subtle-error {
+  margin: 0;
   color: var(--warning);
   background: var(--warning-bg);
-  padding: 0.85rem 1.1rem;
-  border-radius: 1rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--r-well);
   border: 1px solid var(--warning-border);
+  border-left: 3px solid var(--warning);
+  font-size: 0.92rem;
 }
 
+/* --- Toast: a stamped brass tag ------------------------------------------ */
 .toast {
   position: fixed;
-  top: 1.25rem;
+  top: var(--sp-4);
   left: 50%;
   transform: translateX(-50%);
   z-index: 2000;
-  background: var(--success-bg);
+  background: var(--badge-connected-bg);
   color: var(--text-primary);
-  border: 1px solid var(--success-border);
-  border-radius: 999px;
-  padding: 0.65rem 1.5rem;
+  border: 1px solid var(--badge-connected-border);
+  border-radius: var(--r-hardware);
+  padding: 0.6rem 1.25rem;
   box-shadow: var(--shadow-elevation);
-  min-width: 240px;
+  font-family: var(--font-stamp);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   text-align: center;
-  letter-spacing: 0.04em;
 }
 
 @media (max-width: 640px) {
   .app-shell {
-    padding: 1rem;
+    padding: var(--sp-4) var(--sp-3) var(--sp-6);
+    gap: var(--sp-4);
   }
 
   .grid {
-    gap: 1rem;
+    gap: var(--sp-4);
   }
+
+  .panel {
+    padding: var(--sp-4);
+  }
+
 }
 </style>

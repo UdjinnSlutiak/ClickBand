@@ -1,4 +1,5 @@
 import type { MetronomeSyncPayload } from '@/types';
+import { Accent, type AccentLevel, accentPatternFor, parseSignature } from '@/services/meter';
 
 type BeatListener = (beatIndex: number) => void;
 
@@ -36,7 +37,7 @@ export class MetronomeEngine {
   private nextBeatIndex = 0;
   private clockOffsetMs = 0;
   private audioContext: AudioContext | null = null;
-  private beatsPerMeasure = 4;
+  private accentPattern: AccentLevel[] = accentPatternFor(4);
   private audioEnabled = false;
   private anchorServerMs = 0;
   private anchorAudioTime = 0;
@@ -85,7 +86,7 @@ export class MetronomeEngine {
     this.clockOffsetMs = clockOffsetMs;
     this.startAtServerMs = new Date(syncPayload.startAtUtc).getTime();
     this.beatIntervalMs = syncPayload.beatIntervalMs > 0 ? syncPayload.beatIntervalMs : 500;
-    this.beatsPerMeasure = this.parseBeatsPerMeasure(syncPayload.timeSignature);
+    this.accentPattern = accentPatternFor(parseSignature(syncPayload.timeSignature)[0]);
     this.reanchor();
     // Align to the next beat boundary of the grid, so a late joiner falls straight into it.
     this.nextBeatIndex = Math.max(
@@ -171,7 +172,9 @@ export class MetronomeEngine {
 
   private scheduleBeat(index: number): void {
     const beatServerMs = this.beatServerTime(index);
-    const beatWithinMeasure = (index % this.beatsPerMeasure) + 1;
+    const pulse = index % this.accentPattern.length;
+    const beatWithinMeasure = pulse + 1;
+    const accent = this.accentPattern[pulse];
 
     const ctx = this.audioContext;
     if (this.audioEnabled && ctx && ctx.state === 'running') {
@@ -181,7 +184,7 @@ export class MetronomeEngine {
         this.anchorAudioTime +
         (beatServerMs - this.anchorServerMs) / 1000 -
         this.outputLatencySeconds(ctx);
-      this.playClick(beatWithinMeasure, Math.max(ctx.currentTime, when));
+      this.playClick(accent, Math.max(ctx.currentTime, when));
     }
 
     const uiDelay = Math.max(0, beatServerMs - this.serverNow());
@@ -202,23 +205,30 @@ export class MetronomeEngine {
     return Math.min(reported, MAX_OUTPUT_LATENCY_S);
   }
 
-  private playClick(beat: number, when: number): void {
+  /** Three voices: downbeat, group head, and the pulses in between. */
+  private static readonly VOICES = {
+    [Accent.Strong]: { frequency: 1400, peak: 0.62, decay: 0.09 },
+    [Accent.Medium]: { frequency: 1050, peak: 0.42, decay: 0.075 },
+    [Accent.Weak]: { frequency: 800, peak: 0.24, decay: 0.06 }
+  } as const;
+
+  private playClick(accent: AccentLevel, when: number): void {
     const ctx = this.audioContext;
     if (!ctx) {
       return;
     }
 
-    const accent = beat === 1;
+    const voice = MetronomeEngine.VOICES[accent];
 
     const oscillator = ctx.createOscillator();
     const gainNode = ctx.createGain();
 
     oscillator.type = 'square';
-    oscillator.frequency.value = accent ? 1200 : 900;
+    oscillator.frequency.value = voice.frequency;
 
     gainNode.gain.setValueAtTime(0.0001, when);
-    gainNode.gain.exponentialRampToValueAtTime(accent ? 0.6 : 0.3, when + 0.005);
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, when + 0.08);
+    gainNode.gain.exponentialRampToValueAtTime(voice.peak, when + 0.005);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, when + voice.decay);
 
     oscillator.connect(gainNode);
     gainNode.connect(ctx.destination);
@@ -230,12 +240,6 @@ export class MetronomeEngine {
 
     oscillator.start(when);
     oscillator.stop(when + 0.1);
-  }
-
-  private parseBeatsPerMeasure(signature?: string): number {
-    if (!signature) return 4;
-    const [numerator] = signature.split('/').map((part) => parseInt(part, 10));
-    return Number.isFinite(numerator) && numerator > 0 ? numerator : 4;
   }
 
   private primeAudio(): void {

@@ -1,7 +1,7 @@
 <template>
   <span class="sync-badge" :data-state="status" :data-drift="driftLevel">
     {{ statusLabel }}
-    <small v-if="syncLabel">&middot; {{ syncLabel }}</small>
+    <small v-if="syncLabel">{{ syncLabel }}</small>
   </span>
 </template>
 
@@ -54,17 +54,43 @@ const driftLevel = computed(() => {
 </script>
 
 <style scoped>
+/* A pressure gauge, not a pill: recessed brass bezel with a lit indicator. */
 .sync-badge {
+  height: 34px;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
+  gap: 0.4rem;
+  font-family: var(--font-stamp);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 0 0.75rem;
+  border-radius: var(--r-hardware);
   background: var(--badge-default-bg);
   color: var(--accent-strong);
   border: 1px solid var(--badge-default-border);
+  box-shadow: inset 0 1px 0 rgba(247, 227, 176, 0.12), inset 0 -2px 5px rgba(0, 0, 0, 0.4);
+}
+
+/* Indicator lamp */
+.sync-badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: currentColor;
+  box-shadow: 0 0 7px currentColor;
+  opacity: 0.9;
+}
+
+.sync-badge small {
+  font-size: 0.62rem;
+  opacity: 0.75;
+  padding-left: 0.4rem;
+  margin-left: 0.1rem;
+  border-left: 1px solid currentColor;
+  border-left-color: color-mix(in srgb, currentColor 35%, transparent);
 }
 
 .sync-badge[data-state='connected'] {
