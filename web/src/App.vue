@@ -29,6 +29,8 @@
         :room-state="roomState"
         :connection-status="connectionStatus"
         :drift-ms="driftMs"
+        :sync-accuracy-ms="syncAccuracyMs"
+        :max-drift-ms="maxDriftMs"
         :is-busy="mutationBusy"
         :current-beat="currentBeat"
         :audio-ready="audioReady"
@@ -80,6 +82,19 @@ import { useLocalization, type TranslationKey } from '@/localization';
 type ThemeMode = 'dark' | 'light';
 const THEME_STORAGE_KEY = 'clickband-theme';
 
+/** Fallbacks used until the server reports its own synchronization settings. */
+const DEFAULT_PING_SAMPLE_SIZE = 5;
+const DEFAULT_RESYNC_INTERVAL_MS = 15000;
+const DEFAULT_MAX_DRIFT_MS = 3;
+const PING_SPACING_MS = 120;
+const MIN_RESYNC_INTERVAL_MS = 5000;
+const MAX_RESYNC_INTERVAL_MS = 300000;
+
+interface ClockSample {
+  offsetMs: number;
+  rttMs: number;
+}
+
 const initialRoute = resolveInitialRoute();
 const clientId = ref(nanoid());
 const roomIdInput = ref(initialRoute.roomId);
@@ -97,7 +112,15 @@ const currentRoomId = ref<string | null>(roomIdInput.value || null);
 const metronome = new MetronomeEngine();
 const currentBeat = ref<number | null>(null);
 const clockOffsetMs = ref(0);
+/** How far the clock estimate moved since the previous synchronization burst. */
 const driftMs = ref<number | null>(null);
+/** Uncertainty of the current estimate, bounded by half of the best round trip. */
+const syncAccuracyMs = ref<number | null>(null);
+const maxDriftMs = ref(DEFAULT_MAX_DRIFT_MS);
+const pingSampleSize = ref(DEFAULT_PING_SAMPLE_SIZE);
+const resyncIntervalMs = ref(DEFAULT_RESYNC_INTERVAL_MS);
+let hasClockEstimate = false;
+let resyncTimerId: number | null = null;
 const audioReady = ref(false);
 const audioErrorKey = ref<TranslationKey | null>(null);
 const audioError = computed(() => (audioErrorKey.value ? t(audioErrorKey.value) : null));
@@ -130,7 +153,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  metronome.stop();
+  stopResyncLoop();
+  metronome.dispose();
   connection.value?.stop();
 });
 
@@ -176,7 +200,8 @@ async function joinRoom(roomId: string) {
     });
     currentRoomId.value = roomId;
     console.info('[clickband] room join invocation succeeded', { roomId });
-    await performClockSync(roomId);
+    await synchronizeClock(roomId);
+    scheduleNextResync(roomId);
     if (!audioReady.value) {
       await ensureAudioReady();
     }
@@ -191,23 +216,108 @@ async function joinRoom(roomId: string) {
   }
 }
 
-async function performClockSync(roomId: string) {
-  if (!connection.value) return;
-  const samples: number[] = [];
-  for (let i = 0; i < 5; i += 1) {
-    const sentAt = Date.now();
-    const response = (await connection.value.invoke('PingServer', roomId, clientId.value, sentAt)) as ClockSyncResponse;
+/**
+ * Runs a burst of clock pings and keeps the lowest-RTT sample.
+ *
+ * The offset has to be measured against the midpoint of the round trip, not against the arrival
+ * time: comparing the server timestamp with `Date.now()` after the reply lands biases every
+ * estimate by the inbound leg, and since each client has a different latency that bias turns
+ * straight into inter-client skew.
+ */
+async function measureClockOffset(roomId: string): Promise<ClockSample | null> {
+  const hub = connection.value;
+  if (!hub) return null;
+
+  let best: ClockSample | null = null;
+  let sample = 0;
+  while (sample < pingSampleSize.value) {
+    if (hub.state !== HubConnectionState.Connected) break;
+
+    const wallClockAtSend = Date.now();
+    const startedAt = performance.now();
+    const response = (await hub.invoke(
+      'PingServer',
+      roomId,
+      clientId.value,
+      wallClockAtSend
+    )) as ClockSyncResponse;
+    // performance.now() is monotonic, so the round trip survives a system clock adjustment.
+    const rttMs = performance.now() - startedAt;
     const serverTime = new Date(response.serverTimestampUtc).getTime();
-    const offset = serverTime - Date.now();
-    samples.push(offset);
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    const offsetMs = serverTime - (wallClockAtSend + rttMs / 2);
+
+    if (!best || rttMs < best.rttMs) {
+      best = { offsetMs, rttMs };
+    }
+
+    applyServerSyncSettings(response);
+    sample += 1;
+    if (sample < pingSampleSize.value) {
+      await new Promise((resolve) => setTimeout(resolve, PING_SPACING_MS));
+    }
   }
-  samples.sort((a, b) => a - b);
-  const median = samples[Math.floor(samples.length / 2)];
-  clockOffsetMs.value = median;
-  driftMs.value = Math.abs(median);
-  metronome.applyDriftCorrection(median);
-  console.info('[clickband] Clock sync complete', { roomId, samples, offset: median });
+
+  return best;
+}
+
+async function synchronizeClock(roomId: string) {
+  const sample = await measureClockOffset(roomId);
+  if (!sample) return;
+
+  const previousOffset = hasClockEstimate ? clockOffsetMs.value : null;
+  clockOffsetMs.value = sample.offsetMs;
+  hasClockEstimate = true;
+  syncAccuracyMs.value = sample.rttMs / 2;
+  driftMs.value = previousOffset === null ? null : Math.abs(sample.offsetMs - previousOffset);
+  metronome.applyDriftCorrection(sample.offsetMs);
+
+  console.info('[clickband] Clock sync complete', {
+    roomId,
+    offsetMs: sample.offsetMs,
+    rttMs: sample.rttMs,
+    driftMs: driftMs.value
+  });
+}
+
+function applyServerSyncSettings(response: ClockSyncResponse) {
+  if (typeof response.maxDriftMs === 'number' && response.maxDriftMs > 0) {
+    maxDriftMs.value = response.maxDriftMs;
+  }
+  if (typeof response.pingSampleSize === 'number') {
+    pingSampleSize.value = clamp(response.pingSampleSize, 1, 20);
+  }
+  if (typeof response.resyncIntervalMs === 'number') {
+    resyncIntervalMs.value = clamp(response.resyncIntervalMs, MIN_RESYNC_INTERVAL_MS, MAX_RESYNC_INTERVAL_MS);
+  }
+}
+
+/** Clock drift accumulates over a session, so the estimate is refreshed for as long as we stay joined. */
+function scheduleNextResync(roomId: string) {
+  stopResyncLoop();
+  resyncTimerId = window.setTimeout(async () => {
+    resyncTimerId = null;
+    if (currentRoomId.value !== roomId) return;
+    try {
+      await synchronizeClock(roomId);
+    } catch (error) {
+      console.warn('[clickband] Clock resync failed', error);
+    } finally {
+      if (currentRoomId.value === roomId) {
+        scheduleNextResync(roomId);
+      }
+    }
+  }, resyncIntervalMs.value);
+}
+
+function stopResyncLoop() {
+  if (resyncTimerId !== null) {
+    window.clearTimeout(resyncTimerId);
+    resyncTimerId = null;
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function registerHandlers(hub: HubConnection) {
@@ -399,6 +509,7 @@ async function handleLeaveRoom() {
     console.warn('[clickband] Failed leaving room', error);
   }
 
+  stopResyncLoop();
   metronome.stop();
   roomState.value = null;
   participants.value = [];
@@ -408,6 +519,8 @@ async function handleLeaveRoom() {
   connectionStatus.value = 'idle';
   currentBeat.value = null;
   driftMs.value = null;
+  syncAccuracyMs.value = null;
+  hasClockEstimate = false;
   selectedInstrument.value = null;
   joiningRoom.value = false;
 

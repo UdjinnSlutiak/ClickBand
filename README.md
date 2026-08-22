@@ -31,7 +31,7 @@ Settings are sourced from `appsettings*.json` + environment variables (preferred
 | `TELEGRAM__WEBHOOKSECRET` | Shared secret expected in the webhook header. |
 | `TELEGRAM__BASEPUBLICURL` | Public URL used for invite links. |
 | `REDIS_CONNECTION_STRING` | Redis endpoint (`host:port`). |
-| `ROOMS__*`, `SYNCHRONIZATION__*` | Override defaults for tempo, TTL, sync lead time and drift thresholds. |
+| `ROOMS__*`, `SYNCHRONIZATION__*` | Override defaults for tempo, TTL, sync lead time and drift thresholds. `SYNCHRONIZATION__PINGSAMPLESIZE` and `SYNCHRONIZATION__RESYNCINTERVALMS` are pushed to clients and drive their clock-offset bursts and periodic resync. |
 
 ## Frontend
 

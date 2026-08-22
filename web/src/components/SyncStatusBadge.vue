@@ -1,7 +1,7 @@
 <template>
-  <span class="sync-badge" :data-state="status">
+  <span class="sync-badge" :data-state="status" :data-drift="driftLevel">
     {{ statusLabel }}
-    <small v-if="driftLabel">&middot; {{ driftLabel }}</small>
+    <small v-if="syncLabel">&middot; {{ syncLabel }}</small>
   </span>
 </template>
 
@@ -12,7 +12,11 @@ import { useLocalization, type TranslationKey } from '@/localization';
 
 const props = defineProps<{
   status: ConnectionStatus;
+  /** Movement of the clock estimate since the previous resync. Null until a second sync has run. */
   driftMs?: number | null;
+  /** Uncertainty of the current estimate (half the best round trip). */
+  syncAccuracyMs?: number | null;
+  maxDriftMs?: number;
 }>();
 
 const statusKeys: Record<ConnectionStatus, TranslationKey> = {
@@ -26,9 +30,27 @@ const statusKeys: Record<ConnectionStatus, TranslationKey> = {
 const { t } = useLocalization();
 
 const statusLabel = computed(() => t(statusKeys[props.status]));
-const driftLabel = computed(() =>
-  typeof props.driftMs === 'number' ? t('syncStatus.drift', { value: props.driftMs.toFixed(1) }) : ''
-);
+
+/**
+ * Shows measured drift once there is something to compare against, and the accuracy of the
+ * current estimate before that. Never the raw clock offset, which says nothing about sync.
+ */
+const syncLabel = computed(() => {
+  if (typeof props.driftMs === 'number') {
+    return t('syncStatus.drift', { value: props.driftMs.toFixed(1) });
+  }
+  if (typeof props.syncAccuracyMs === 'number') {
+    return t('syncStatus.accuracy', { value: props.syncAccuracyMs.toFixed(1) });
+  }
+  return '';
+});
+
+const driftLevel = computed(() => {
+  if (typeof props.driftMs !== 'number' || typeof props.maxDriftMs !== 'number') {
+    return 'unknown';
+  }
+  return props.driftMs > props.maxDriftMs ? 'high' : 'ok';
+});
 </script>
 
 <style scoped>
@@ -53,6 +75,12 @@ const driftLabel = computed(() =>
 
 .sync-badge[data-state='reconnecting'],
 .sync-badge[data-state='connecting'] {
+  background: var(--badge-warning-bg);
+  color: var(--warning);
+  border-color: var(--badge-warning-border);
+}
+
+.sync-badge[data-state='connected'][data-drift='high'] {
   background: var(--badge-warning-bg);
   color: var(--warning);
   border-color: var(--badge-warning-border);

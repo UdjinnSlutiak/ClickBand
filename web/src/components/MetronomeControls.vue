@@ -18,7 +18,12 @@
           <span class="theme-toggle__icon" aria-hidden="true">{{ themeIcon }}</span>
           {{ themeLabel }}
         </button>
-        <SyncStatusBadge :status="connectionStatus" :drift-ms="driftMs" />
+        <SyncStatusBadge
+          :status="connectionStatus"
+          :drift-ms="driftMs"
+          :sync-accuracy-ms="syncAccuracyMs"
+          :max-drift-ms="maxDriftMs"
+        />
       </div>
     </header>
 
@@ -113,6 +118,8 @@ const props = defineProps<{
   roomState: RoomState | null;
   connectionStatus: ConnectionStatus;
   driftMs: number | null;
+  syncAccuracyMs?: number | null;
+  maxDriftMs?: number;
   isBusy: boolean;
   currentBeat?: number | null;
   audioReady: boolean;

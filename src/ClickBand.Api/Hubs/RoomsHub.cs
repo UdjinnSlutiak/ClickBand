@@ -182,17 +182,47 @@ public sealed class RoomsHub : Hub
         });
     }
 
-    public async Task<ClockSyncResponse> PingServer(string roomId, string clientId, long clientSentTimestampMs)
+    /// <summary>
+    /// Answers a clock-synchronization ping. The reply is built and returned without awaiting any I/O:
+    /// every millisecond spent here lands in the client's round-trip measurement and corrupts its
+    /// offset estimate, so the diagnostic Redis write is deliberately fire-and-forget.
+    /// </summary>
+    public ClockSyncResponse PingServer(string roomId, string clientId, long clientSentTimestampMs)
     {
         var serverTime = DateTimeOffset.UtcNow;
-        var offset = serverTime.ToUnixTimeMilliseconds() - clientSentTimestampMs;
-        await _roomService.RecordClientOffsetAsync(roomId, clientId, offset, Context.ConnectionAborted);
 
-        return new ClockSyncResponse
+        var response = new ClockSyncResponse
         {
             ServerTimestampUtc = serverTime,
-            MaxDriftMs = _syncOptions.MaxDriftMs
+            MaxDriftMs = _syncOptions.MaxDriftMs,
+            PingSampleSize = _syncOptions.PingSampleSize,
+            ResyncIntervalMs = _syncOptions.ResyncIntervalMs
         };
+
+        RecordClientOffsetInBackground(roomId, clientId, serverTime.ToUnixTimeMilliseconds() - clientSentTimestampMs);
+
+        return response;
+    }
+
+    private void RecordClientOffsetInBackground(string roomId, string clientId, double offsetMs)
+    {
+        try
+        {
+            // Not tied to Context.ConnectionAborted: the write outlives the invocation on purpose.
+            var write = _roomService.RecordClientOffsetAsync(roomId, clientId, offsetMs, CancellationToken.None);
+            if (!write.IsCompletedSuccessfully)
+            {
+                _ = write.ContinueWith(
+                    task => _logger.LogDebug(task.Exception, "Failed to persist clock offset for client {ClientId}", clientId),
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted,
+                    TaskScheduler.Default);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to persist clock offset for client {ClientId}", clientId);
+        }
     }
 
     private static string RoomGroup(string roomId) => $"room:{roomId}";

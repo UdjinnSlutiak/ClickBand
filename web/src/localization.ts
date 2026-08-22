@@ -54,7 +54,8 @@ const EN_MESSAGES = {
   'syncStatus.connected': 'Synced',
   'syncStatus.reconnecting': 'Reconnecting…',
   'syncStatus.disconnected': 'Disconnected',
-  'syncStatus.drift': 'drift {value} ms'
+  'syncStatus.drift': 'drift {value} ms',
+  'syncStatus.accuracy': '±{value} ms'
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;
@@ -113,7 +114,8 @@ const TRANSLATIONS: TranslationMap = {
     'syncStatus.connected': 'З`єднано',
     'syncStatus.reconnecting': 'Повторне підключення…',
     'syncStatus.disconnected': 'Відключено',
-    'syncStatus.drift': 'дрифт {value} мс'
+    'syncStatus.drift': 'дрифт {value} мс',
+    'syncStatus.accuracy': '±{value} мс'
   }
 };
 

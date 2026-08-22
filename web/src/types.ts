@@ -50,6 +50,10 @@ export interface MetronomeSyncPayload {
 export interface ClockSyncResponse {
   serverTimestampUtc: string;
   maxDriftMs: number;
+  /** Ping samples the client should take per synchronization burst. */
+  pingSampleSize: number;
+  /** How often the client should re-estimate its clock offset, in milliseconds. */
+  resyncIntervalMs: number;
 }
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
