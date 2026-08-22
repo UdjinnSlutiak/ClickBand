@@ -31,6 +31,8 @@
       @wheel.prevent="onWheel"
       @keydown="onKeyDown"
     >
+      <span v-if="unit" class="reel__unit" aria-hidden="true">{{ unit }}</span>
+
       <div class="reel__strip" :style="stripStyle">
         <span
           v-for="cell in visibleCells"
@@ -63,10 +65,12 @@ const props = withDefaults(
     ariaLabel: string;
     /** Click the aperture to type/paste a value instead of spinning. */
     editable?: boolean;
+    /** Unit engraved on the drum, fixed just right of the live slot. */
+    unit?: string;
     disabled?: boolean;
     size?: 'lg' | 'sm';
   }>(),
-  { editable: false, disabled: false, size: 'lg' }
+  { editable: false, disabled: false, size: 'lg', unit: undefined }
 );
 
 const emit = defineEmits<{
@@ -331,6 +335,30 @@ onBeforeUnmount(() => {
 .reel--disabled .reel__window {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+/* Engraved into the drum: it never moves, and the digits pass over it. */
+.reel__unit {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 23px);
+  /* Nudged down off the optical centre so it sits on the digits' baseline. */
+  transform: translateY(calc(-50% + 6px));
+  font-family: var(--font-stamp);
+  font-size: 0.54rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--reel-engraved);
+  text-shadow: 0 1px 0 var(--reel-engraved-hi);
+  pointer-events: none;
+  user-select: none;
+}
+
+.reel--sm .reel__unit {
+  left: calc(50% + 17px);
+  font-size: 0.48rem;
+  transform: translateY(calc(-50% + 4px));
 }
 
 .reel__strip {

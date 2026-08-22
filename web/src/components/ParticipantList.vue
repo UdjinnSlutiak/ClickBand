@@ -7,11 +7,11 @@
 
     <ul v-if="participants.length" class="participant-list">
       <li v-for="participant in participants" :key="participant.clientId">
-        <div class="avatar" :style="getAvatarStyle(participant)">
+        <div class="avatar knob-surface knob-surface--plain" :style="getAvatarStyle(participant)">
           <Icon :icon="getInstrument(participant)?.icon || defaultIcon" height="22" />
         </div>
         <div class="who">
-          <p class="name">{{ participant.displayName }}</p>
+          <p class="name">{{ displayNameFor(participant) }}</p>
           <p class="time">{{ t('participants.joined', { time: formatRelative(participant.joinedAt) }) }}</p>
         </div>
       </li>
@@ -27,7 +27,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { enUS, uk as ukLocale } from 'date-fns/locale';
 import { INSTRUMENTS, type InstrumentOption } from '@/constants/instruments';
 import type { Participant } from '@/types';
-import { useLocalization } from '@/localization';
+import { useLocalization, instrumentNameKey } from '@/localization';
 
 defineProps<{
   participants: Participant[];
@@ -55,16 +55,22 @@ function getInstrument(participant: Participant): InstrumentOption | undefined {
   return instrumentLookup.value[id];
 }
 
+/** Names come from the instrument id, so each viewer reads them in their own language. */
+function displayNameFor(participant: Participant): string {
+  const instrument = getInstrument(participant);
+  return instrument ? t(instrumentNameKey(instrument.id)) : participant.displayName;
+}
+
+/** Brass collar, instrument-coloured cap: the knob face is tinted per player. */
 function getAvatarStyle(participant: Participant) {
   const instrument = getInstrument(participant);
   if (!instrument) {
-    return {
-      background: 'var(--avatar-fallback-gradient)',
-      color: 'var(--avatar-fallback-text)'
-    };
+    return {};
   }
   return {
-    background: instrument.color,
+    '--knob-face': instrument.color,
+    '--knob-face-hi': `color-mix(in srgb, ${instrument.color} 45%, #fff3d6)`,
+    '--knob-face-lo': `color-mix(in srgb, ${instrument.color} 72%, #000)`,
     color: instrument.textColor || 'var(--avatar-fallback-text)'
   };
 }
@@ -133,11 +139,9 @@ function getAvatarStyle(participant: Participant) {
   width: 44px;
   height: 44px;
   flex: 0 0 auto;
-  border-radius: 50%;
   display: grid;
   place-items: center;
-  box-shadow: var(--participant-avatar-shadow);
-  border: 1px solid var(--participant-avatar-border);
+  border: 1px solid var(--knob-edge);
 }
 
 .who {

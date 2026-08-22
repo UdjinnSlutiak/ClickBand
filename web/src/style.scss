@@ -167,9 +167,25 @@
   /* Gauge */
   --gauge-face: radial-gradient(circle at 50% 35%, #241d13, #0e0b06 70%);
   --reel-housing: #0e0b06;
-  --lamp-off: radial-gradient(circle at 38% 32%, #4a3c24, #191309 70%);
-  --lamp-on: radial-gradient(circle at 38% 32%, #fff2cf, var(--m-brass-400) 45%, var(--m-brass-600) 75%);
-  --lamp-accent: radial-gradient(circle at 38% 32%, #ffffff, #ffe2a2 40%, var(--m-copper) 80%);
+  --reel-engraved: rgba(216, 171, 72, 0.34);
+  --reel-engraved-hi: rgba(255, 240, 205, 0.07);
+  /* Amplifier knobs */
+  --knob-edge: #4a3510;
+  --knob-icon: #2a1e08;
+  --knob-face-hi: #f0d79a;
+  --knob-face: #c9a03f;
+  --knob-face-lo: #7d5c18;
+  --knob-ridge-hi: #e8cf90;
+  --knob-ridge-lo: #5c430f;
+  --knob-mark: rgba(52, 34, 6, 0.85);
+  --knob-dead-hi: #3a3122;
+  --knob-dead: #241d13;
+  --knob-dead-icon: rgba(242, 228, 198, 0.45);
+  --lamp-glass-off: radial-gradient(circle closest-side at 50% 50%, #3d2c14 0 16%, #1e1509 46%, #0b0703 70%, transparent 71%);
+  --lamp-glass-on: radial-gradient(circle closest-side at 50% 50%, #fff8e0 0 15%, #f2b62c 43%, #8a5a10 70%, transparent 71%);
+  --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 13%, #ff9c46 41%, #8c3a10 70%, transparent 71%);
+  --lamp-bloom: rgba(242, 182, 44, 0.55);
+  --lamp-bloom-accent: rgba(255, 140, 60, 0.6);
 }
 
 /* --- Light theme: "Blueprint & Parchment" -------------------------------- */
@@ -279,9 +295,25 @@
 
   --gauge-face: radial-gradient(circle at 50% 35%, #fdf8ea, #e8dcc0 72%);
   --reel-housing: #e3d5b6;
-  --lamp-off: radial-gradient(circle at 38% 32%, #ded0b0, #bfae8b 70%);
-  --lamp-on: radial-gradient(circle at 38% 32%, #fffdf5, #e0b64f 45%, #a8813a 78%);
-  --lamp-accent: radial-gradient(circle at 38% 32%, #ffffff, #f0c98c 40%, #b4703d 80%);
+  --reel-engraved: rgba(90, 65, 18, 0.34);
+  --reel-engraved-hi: rgba(255, 255, 255, 0.65);
+  /* Amplifier knobs */
+  --knob-edge: #8d6c22;
+  --knob-icon: #2e2109;
+  --knob-face-hi: #fbeeca;
+  --knob-face: #d9b45c;
+  --knob-face-lo: #a07e2a;
+  --knob-ridge-hi: #f3e2b4;
+  --knob-ridge-lo: #8d6c22;
+  --knob-mark: rgba(60, 42, 8, 0.8);
+  --knob-dead-hi: #ded2b6;
+  --knob-dead: #c4b694;
+  --knob-dead-icon: rgba(60, 45, 20, 0.55);
+  --lamp-glass-off: radial-gradient(circle closest-side at 50% 50%, #d6c49c 0 16%, #b9a67c 46%, #8d7a54 70%, transparent 71%);
+  --lamp-glass-on: radial-gradient(circle closest-side at 50% 50%, #fffdf2 0 15%, #f0b429 43%, #9a6a12 70%, transparent 71%);
+  --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 13%, #ff9c46 41%, #a04a18 70%, transparent 71%);
+  --lamp-bloom: rgba(240, 180, 41, 0.5);
+  --lamp-bloom-accent: rgba(255, 140, 60, 0.55);
 }
 
 /* --- Base ---------------------------------------------------------------- */
@@ -360,11 +392,18 @@ h3 {
   box-shadow: var(--plate-edge), var(--shadow-elevation);
 }
 
+/* Inner panels borrow the plate's rivets without its whole surface. */
+.riveted {
+  position: relative;
+  --rivet-inset: 6px;
+}
+
 /* Four corner rivets, drawn not imported. */
-.plate::after {
+.plate::after,
+.riveted::after {
   content: '';
   position: absolute;
-  inset: 7px;
+  inset: var(--rivet-inset, 7px);
   border-radius: inherit;
   pointer-events: none;
   background-image:
@@ -508,6 +547,64 @@ input[type='range']:active::-webkit-slider-thumb {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* --- Knob surface: shared by control knobs and participant badges --------- */
+.knob-surface {
+  --knob-mark-shown: var(--knob-mark);
+  border-radius: 50%;
+  background-image:
+    radial-gradient(circle closest-side at 50% 25%, var(--knob-mark-shown) 0 1.7px, transparent 2.1px),
+    radial-gradient(circle closest-side at 36% 28%, rgba(255, 250, 235, 0.5), transparent 42%),
+    radial-gradient(
+      circle closest-side at 50% 50%,
+      var(--knob-face-hi) 0 30%,
+      var(--knob-face) 52%,
+      var(--knob-face-lo) 66%,
+      transparent 67%
+    ),
+    repeating-conic-gradient(
+      from 0deg,
+      var(--knob-ridge-hi) 0deg 4deg,
+      var(--knob-ridge-lo) 4deg 8deg
+    );
+  box-shadow: inset 0 -2px 6px rgba(0, 0, 0, 0.5), inset 0 2px 3px rgba(255, 240, 205, 0.2);
+}
+
+/* No pointer mark: for knobs that display rather than set something. */
+.knob-surface--plain {
+  --knob-mark-shown: transparent;
+}
+
+/* Unpowered: same milling, dead metal. */
+.knob-surface--dead {
+  --knob-face-hi: var(--knob-dead-hi);
+  --knob-face: var(--knob-dead);
+  --knob-face-lo: var(--knob-dead);
+  --knob-ridge-hi: var(--knob-dead-hi);
+  --knob-ridge-lo: var(--knob-dead);
+  --knob-mark-shown: transparent;
+  box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.35);
+}
+
+/* --- Knob tones ---------------------------------------------------------- */
+.knob-amp--danger {
+  --knob-face-hi: #e6a48c;
+  --knob-face: #b5563c;
+  --knob-face-lo: #6d2a1a;
+  --knob-ridge-hi: #d9997f;
+  --knob-ridge-lo: #57200f;
+  --knob-edge: #5d2414;
+  --knob-icon: #2a0d06;
+  --knob-mark: rgba(40, 12, 6, 0.85);
+}
+
+.knob-amp--primary {
+  --knob-face-hi: #fff3cf;
+  --knob-face: #e0b64f;
+  --knob-face-lo: #96702a;
+  --knob-ridge-hi: #f7e3b0;
+  --knob-ridge-lo: #6d5116;
 }
 
 /* --- Tooltips: how icon-only hardware explains itself --------------------

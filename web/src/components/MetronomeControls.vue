@@ -16,7 +16,7 @@
 
     <template v-if="roomState">
       <!-- The movement: beats of the bar as brass lamps. -->
-      <div class="movement" :data-running="isRunning">
+      <div class="movement riveted">
         <div class="movement__lamps" role="img" :aria-label="beatAriaLabel">
           <span
             v-for="beat in accentPattern.length"
@@ -28,38 +28,22 @@
             ]"
           />
         </div>
-        <p class="movement__state">
-          <span class="movement__dot" />
-          {{ isRunning ? t('metronome.stateRunning') : t('metronome.stateStopped') }}
-        </p>
       </div>
 
       <div class="readouts">
-        <div class="dial">
+        <div class="dial riveted">
           <p class="eyebrow">{{ t('metronome.tempoLabel') }}</p>
           <ReelControl
             v-model="bpmModel"
             :values="tempoValues"
             :aria-label="t('metronome.tempoLabel')"
+            :unit="t('metronome.bpmLabel')"
             :disabled="isBusy"
             editable
           />
-          <div class="dial__crank">
-            <span class="dial__unit">{{ t('metronome.bpmLabel') }}</span>
-            <button
-              type="button"
-              class="knob knob--apply tip tip--end"
-              :data-tip="t('metronome.applyTempo')"
-              :aria-label="t('metronome.applyTempo')"
-              :disabled="isBusy || bpmModel === roomState.tempoBpm"
-              @click="$emit('tempo-change', bpmModel)"
-            >
-              <Icon icon="mdi:check-bold" height="19" />
-            </button>
-          </div>
         </div>
 
-        <div class="dial">
+        <div class="dial riveted">
           <p class="eyebrow">{{ t('metronome.timeSignatureLabel') }}</p>
           <div class="signature">
             <ReelControl
@@ -68,7 +52,6 @@
               :aria-label="t('metronome.beatsPerBar')"
               :disabled="isBusy"
               size="sm"
-              @change="commitSignature"
             />
             <span class="signature__bar" aria-hidden="true" />
             <ReelControl
@@ -77,10 +60,20 @@
               :aria-label="t('metronome.beatUnit')"
               :disabled="isBusy"
               size="sm"
-              @change="commitSignature"
             />
           </div>
         </div>
+
+        <KnobButton
+          class="readouts__apply"
+          tone="primary"
+          tip-end
+          :label="t('metronome.applyChanges')"
+          :disabled="isBusy || !hasPendingChanges"
+          @press="applyChanges"
+        >
+          <Icon icon="mdi:check-bold" height="21" />
+        </KnobButton>
       </div>
 
       <div class="levers">
@@ -93,54 +86,30 @@
       </div>
 
       <footer class="console__footer">
-      <label
-        class="sound tip tip--start"
-        :data-tip="audioReady ? t('metronome.soundEnabled') : t('metronome.enableSound')"
+      <KnobButton
+        tip-start
+        :inactive="!audioReady"
+        :label="audioReady ? t('metronome.soundEnabled') : t('metronome.enableSound')"
+        @press="$emit('toggle-audio', !audioReady)"
       >
-        <input
-          type="checkbox"
-          :checked="audioReady"
-          :aria-label="audioReady ? t('metronome.soundEnabled') : t('metronome.enableSound')"
-          @change="emitSoundToggle"
-        />
-        <span class="sound__track">
-          <span class="sound__thumb">
-            <Icon :icon="audioReady ? 'mdi:volume-high' : 'mdi:volume-off'" height="13" />
-          </span>
-        </span>
-      </label>
+        <Icon :icon="audioReady ? 'mdi:volume-high' : 'mdi:volume-off'" height="20" />
+      </KnobButton>
 
       <div class="secondary-actions">
-        <button
-          class="secondary icon-button tip"
-          type="button"
-          :data-tip="t('metronome.shareRoom')"
-          :aria-label="t('metronome.shareRoom')"
-          @click="$emit('share')"
-        >
+        <KnobButton :label="t('metronome.shareRoom')" @press="$emit('share')">
           <Icon icon="mdi:share-variant" height="20" />
-        </button>
-        <button
-          class="secondary icon-button tip"
-          type="button"
-          :data-tip="t('metronome.changeInstrument')"
-          :aria-label="t('metronome.changeInstrument')"
-          @click="$emit('change-instrument')"
-        >
+        </KnobButton>
+        <KnobButton :label="t('metronome.changeInstrument')" @press="$emit('change-instrument')">
           <Icon :icon="instrumentIcon" height="20" />
-          <span class="secondary__swap" aria-hidden="true">
-            <Icon icon="mdi:swap-horizontal" height="11" />
-          </span>
-        </button>
-        <button
-          class="secondary secondary--danger icon-button tip tip--end"
-          type="button"
-          :data-tip="t('metronome.leaveRoom')"
-          :aria-label="t('metronome.leaveRoom')"
-          @click="$emit('leave')"
+        </KnobButton>
+        <KnobButton
+          tone="danger"
+          tip-end
+          :label="t('metronome.leaveRoom')"
+          @press="$emit('leave')"
         >
           <Icon icon="mdi:logout" height="20" />
-        </button>
+        </KnobButton>
       </div>
       </footer>
     </template>
@@ -155,6 +124,7 @@ import type { ConnectionStatus, RoomState } from '@/types';
 import { Icon } from '@iconify/vue';
 import SyncStatusBadge from './SyncStatusBadge.vue';
 import ReelControl from './ReelControl.vue';
+import KnobButton from './KnobButton.vue';
 import { accentPatternFor, parseSignature } from '@/services/meter';
 import { useLocalization } from '@/localization';
 
@@ -196,11 +166,21 @@ const numeratorModel = ref(parseSignature(props.roomState?.timeSignature)[0]);
 const denominatorModel = ref(parseSignature(props.roomState?.timeSignature)[1]);
 const { t } = useLocalization();
 
-/** Reels settle independently, so only tell the server once a reel comes to rest. */
-function commitSignature() {
-  const next = `${numeratorModel.value}/${denominatorModel.value}`;
-  if (next !== props.roomState?.timeSignature) {
-    emit('time-signature-change', next);
+/** Both reels stage their value locally; nothing reaches the server until the knob turns. */
+const pendingSignature = computed(() => `${numeratorModel.value}/${denominatorModel.value}`);
+
+const hasPendingChanges = computed(
+  () =>
+    bpmModel.value !== props.roomState?.tempoBpm ||
+    pendingSignature.value !== props.roomState?.timeSignature
+);
+
+function applyChanges() {
+  if (bpmModel.value !== props.roomState?.tempoBpm) {
+    emit('tempo-change', bpmModel.value);
+  }
+  if (pendingSignature.value !== props.roomState?.timeSignature) {
+    emit('time-signature-change', pendingSignature.value);
   }
 }
 
@@ -247,11 +227,6 @@ function formatRoomId(id?: string | null): string {
     return id;
   }
   return `${id.slice(0, 4)}…${id.slice(-4)}`;
-}
-
-function emitSoundToggle(event: Event) {
-  const target = event.target as HTMLInputElement;
-  emit('toggle-audio', target.checked);
 }
 
 </script>
@@ -310,19 +285,24 @@ function emitSoundToggle(event: Event) {
 }
 
 .lamp {
+  --lamp-glass: var(--lamp-glass-off);
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--lamp-off);
-  border: 1px solid var(--chip-border);
-  box-shadow: var(--chip-shadow);
-  transition: background 90ms linear, box-shadow 90ms linear, transform 90ms linear;
-}
-
-.lamp--lit {
-  background: var(--lamp-on);
-  box-shadow: 0 0 14px 2px rgba(216, 171, 72, 0.55), inset 0 -2px 4px rgba(0, 0, 0, 0.3);
-  transform: scale(1.12);
+  border: 1px solid var(--knob-edge);
+  background-image:
+    radial-gradient(circle closest-side at 37% 27%, rgba(255, 255, 255, 0.5), transparent 33%),
+    var(--lamp-glass),
+    repeating-conic-gradient(
+      from 0deg,
+      var(--knob-ridge-hi) 0deg 5deg,
+      var(--knob-ridge-lo) 5deg 10deg
+    );
+  box-shadow:
+    inset 0 -1px 3px rgba(0, 0, 0, 0.55),
+    inset 0 1px 1px rgba(255, 240, 205, 0.25),
+    0 2px 5px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 110ms linear, transform 110ms linear;
 }
 
 .lamp--a1 {
@@ -331,58 +311,42 @@ function emitSoundToggle(event: Event) {
 }
 
 .lamp--a0 {
-  width: 22px;
-  height: 22px;
+  width: 23px;
+  height: 23px;
+}
+
+/* Powered: the jewel lights and throws a bloom onto the panel. */
+.lamp--lit {
+  --lamp-glass: var(--lamp-glass-on);
+  box-shadow:
+    inset 0 -1px 3px rgba(0, 0, 0, 0.4),
+    inset 0 1px 2px rgba(255, 250, 225, 0.45),
+    0 0 16px 3px var(--lamp-bloom),
+    0 2px 5px rgba(0, 0, 0, 0.5);
+  transform: scale(1.08);
 }
 
 .lamp--a2.lamp--lit {
-  background: var(--lamp-accent);
-  box-shadow: 0 0 18px 3px rgba(180, 112, 61, 0.7), inset 0 -2px 4px rgba(0, 0, 0, 0.3);
-  transform: scale(1.2);
-}
-
-.lamp--a2:not(.lamp--lit),
-.lamp--a1:not(.lamp--lit) {
-  border-color: var(--panel-border-strong);
-}
-
-
-.movement__state {
-  margin: 0;
-  font-family: var(--font-stamp);
-  font-size: 0.7rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.movement__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  opacity: 0.6;
-}
-
-.movement[data-running='true'] .movement__state {
-  color: var(--success);
-}
-
-.movement[data-running='true'] .movement__dot {
-  background: var(--success);
-  opacity: 1;
-  box-shadow: 0 0 8px var(--success);
+  --lamp-glass: var(--lamp-glass-accent);
+  box-shadow:
+    inset 0 -1px 3px rgba(0, 0, 0, 0.4),
+    inset 0 1px 2px rgba(255, 250, 225, 0.5),
+    0 0 20px 4px var(--lamp-bloom-accent),
+    0 2px 5px rgba(0, 0, 0, 0.5);
+  transform: scale(1.14);
 }
 
 /* --- Readouts ------------------------------------------------------------ */
 .readouts {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
+  grid-template-columns: 1.4fr 1fr auto;
   gap: var(--sp-4);
   align-items: start; /* stops the short card stretching into a void */
+}
+
+/* One commit for both cards, so it sits beside them rather than inside either. */
+.readouts__apply {
+  align-self: center;
 }
 
 .dial {
@@ -394,13 +358,6 @@ function emitSoundToggle(event: Event) {
   background: var(--surface-glow);
   border: 1px solid var(--surface-button-border-muted);
   box-shadow: inset 0 1px 0 rgba(247, 227, 176, 0.08);
-}
-
-.dial__unit {
-  font-family: var(--font-stamp);
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  color: var(--text-muted);
 }
 
 /* The two reels read as one fraction, split by a brass rule. */
@@ -417,47 +374,12 @@ function emitSoundToggle(event: Event) {
   opacity: 0.75;
 }
 
-.dial__crank {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
 
-.knob {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 1.15rem;
-  line-height: 1;
-  letter-spacing: 0;
-  background: radial-gradient(circle at 38% 30%, var(--m-brass-300), var(--m-brass-500) 55%, var(--m-brass-700));
-  color: var(--button-text);
-  border: 1px solid var(--accent-dark);
-  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.5), 0 3px 8px rgba(0, 0, 0, 0.5);
-}
 
-.knob:disabled {
-  background: var(--surface-button-disabled);
-  color: var(--surface-button-disabled-text);
-  box-shadow: none;
-}
+
 
 /* The commit knob: brass and bright when there is something to apply. */
-.knob--apply {
-  background: var(--button-gradient);
-  border-color: var(--accent-dark);
-  color: var(--button-text);
-}
 
-.knob--apply:disabled {
-  background: var(--surface-button-disabled);
-  color: var(--surface-button-disabled-text);
-  border-color: var(--surface-button-border-muted);
-  box-shadow: none;
-}
 
 /* --- Levers -------------------------------------------------------------- */
 .levers {
@@ -492,63 +414,6 @@ function emitSoundToggle(event: Event) {
   box-shadow: none;
 }
 
-/* --- Sound switch -------------------------------------------------------- */
-.sound {
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.sound input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.sound__track {
-  position: relative;
-  width: 58px;
-  height: 30px;
-  border-radius: 999px;
-  background: var(--switch-track);
-  border: 1px solid var(--control-border);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
-  transition: background 0.2s ease, border-color 0.2s ease;
-  flex: 0 0 auto;
-}
-
-.sound__thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--button-text);
-  background: var(--switch-thumb);
-  border: 1px solid var(--accent-dark);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
-  transition: transform 0.2s ease;
-}
-
-.sound input:checked + .sound__track {
-  background: var(--success-bg);
-  border-color: var(--success-border);
-}
-
-.sound input:checked + .sound__track .sound__thumb {
-  transform: translateX(28px);
-}
-
-.sound input:focus-visible + .sound__track {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
-}
-
 /* --- Secondary actions: equal widths, flush edges ------------------------ */
 /* Sound state on the left, room actions on the right: one balanced row. */
 .console__footer {
@@ -563,7 +428,7 @@ function emitSoundToggle(event: Event) {
 
 .secondary-actions {
   display: flex;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
 }
 
 .secondary {
@@ -626,6 +491,11 @@ function emitSoundToggle(event: Event) {
 
   .readouts {
     grid-template-columns: 1fr;
+    justify-items: stretch;
+  }
+
+  .readouts__apply {
+    justify-self: center;
   }
 
 }

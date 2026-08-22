@@ -23,12 +23,11 @@ const EN_MESSAGES = {
   'metronome.eyebrow': 'Room',
   'metronome.tempoLabel': 'Tempo',
   'metronome.bpmLabel': 'BPM',
-  'metronome.applyTempo': 'Apply tempo',
+  'metronome.applyChanges': 'Apply changes',
   'metronome.timeSignatureLabel': 'Time signature',
   'metronome.beatsPerBar': 'Beats per bar',
   'metronome.beatUnit': 'Beat unit',
   'metronome.beatLabel': 'Beat {count}',
-  'metronome.stateRunning': 'Running',
   'metronome.stateStopped': 'At rest',
   'metronome.start': 'Start',
   'metronome.stop': 'Stop',
@@ -45,6 +44,14 @@ const EN_MESSAGES = {
   'participants.joined': 'Joined {time}',
   'participants.empty': 'No one else is here yet.',
   'participants.fallbackInstrument': 'Musician',
+  'instrument.bass': 'Bass Guitar',
+  'instrument.acoustic': 'Acoustic Guitar',
+  'instrument.electric': 'Electric Guitar',
+  'instrument.drums': 'Drums',
+  'instrument.piano': 'Piano',
+  'instrument.synth': 'Synthesizer',
+  'instrument.vocal': 'Vocal',
+  'instrument.other': 'Other',
   'instrumentModal.eyebrow': 'Who is playing?',
   'instrumentModal.title': 'Select your instrument',
   'instrumentModal.hint': 'This helps other participants know your role.',
@@ -59,7 +66,9 @@ const EN_MESSAGES = {
   'syncStatus.reconnecting': 'Reconnecting…',
   'syncStatus.disconnected': 'Disconnected',
   'syncStatus.drift': 'drift {value} ms',
-  'syncStatus.accuracy': '±{value} ms'
+  'syncStatus.accuracy': 'accuracy ±{value} ms',
+  'syncStatus.driftShort': 'Δ{value} ms',
+  'syncStatus.accuracyShort': '±{value} ms'
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;
@@ -87,12 +96,11 @@ const TRANSLATIONS: TranslationMap = {
     'metronome.eyebrow': 'Кімната',
     'metronome.tempoLabel': 'Темп',
     'metronome.bpmLabel': 'BPM',
-    'metronome.applyTempo': 'Застосувати темп',
+    'metronome.applyChanges': 'Застосувати зміни',
     'metronome.timeSignatureLabel': 'Розмір',
     'metronome.beatsPerBar': 'Долей у такті',
     'metronome.beatUnit': 'Тривалість долі',
     'metronome.beatLabel': 'Доля {count}',
-    'metronome.stateRunning': 'Працює',
     'metronome.stateStopped': 'Зупинено',
     'metronome.start': 'Старт',
     'metronome.stop': 'Стоп',
@@ -109,6 +117,14 @@ const TRANSLATIONS: TranslationMap = {
     'participants.joined': 'Приєднався {time}',
     'participants.empty': 'Поки що ви тут самі.',
     'participants.fallbackInstrument': 'Музикант',
+    'instrument.bass': 'Бас-гітара',
+    'instrument.acoustic': 'Акустична гітара',
+    'instrument.electric': 'Електрогітара',
+    'instrument.drums': 'Барабани',
+    'instrument.piano': 'Фортепіано',
+    'instrument.synth': 'Синтезатор',
+    'instrument.vocal': 'Вокал',
+    'instrument.other': 'Інше',
     'instrumentModal.eyebrow': 'Хто грає?',
     'instrumentModal.title': 'Оберіть свій інструмент',
     'instrumentModal.hint': 'Це допоможе іншим учасникам знати вашу роль.',
@@ -123,7 +139,9 @@ const TRANSLATIONS: TranslationMap = {
     'syncStatus.reconnecting': 'Повторне підключення…',
     'syncStatus.disconnected': 'Відключено',
     'syncStatus.drift': 'дрифт {value} мс',
-    'syncStatus.accuracy': '±{value} мс'
+    'syncStatus.accuracy': 'точність ±{value} мс',
+    'syncStatus.driftShort': 'Δ{value} мс',
+    'syncStatus.accuracyShort': '±{value} мс'
   }
 };
 
@@ -132,6 +150,11 @@ export const localeOptions = [
   { value: 'en' as Locale, label: EN_MESSAGES['locale.enLabel'], flag: 'circle-flags:us' },
   { value: 'uk' as Locale, label: EN_MESSAGES['locale.ukLabel'], flag: 'circle-flags:ua' }
 ];
+
+/** Instrument names live under `instrument.<id>` so they can be localized by id. */
+export function instrumentNameKey(id: string): TranslationKey {
+  return `instrument.${id}` as TranslationKey;
+}
 
 const currentLocale = ref<Locale>(resolveStoredLocale());
 

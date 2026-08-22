@@ -18,7 +18,7 @@
           <div class="icon-chip" :style="{ background: instrument.color, color: instrument.textColor || '#f7e7c2' }">
             <Icon :icon="instrument.icon" height="28" />
           </div>
-          <strong>{{ instrument.label }}</strong>
+          <strong>{{ t(instrumentNameKey(instrument.id)) }}</strong>
         </button>
       </div>
     </div>
@@ -28,7 +28,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
 import type { InstrumentOption } from '@/constants/instruments';
-import { useLocalization } from '@/localization';
+import { useLocalization, instrumentNameKey } from '@/localization';
 
 defineProps<{
   instruments: InstrumentOption[];
