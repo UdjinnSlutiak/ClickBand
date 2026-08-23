@@ -2,13 +2,20 @@
   <section class="panel plate">
     <header class="panel__header">
       <p class="eyebrow">{{ t('participants.eyebrow') }}</p>
-      <span class="crew-count">{{ participants.length }}</span>
+      <ReelControl
+        class="crew-count"
+        readonly
+        size="xs"
+        :model-value="participants.length"
+        :values="COUNT_VALUES"
+        :aria-label="t('participants.eyebrow')"
+      />
     </header>
 
     <ul v-if="participants.length" class="participant-list">
       <li v-for="participant in participants" :key="participant.clientId">
         <div class="avatar knob-surface knob-surface--plain" :style="getAvatarStyle(participant)">
-          <Icon :icon="getInstrument(participant)?.icon || defaultIcon" height="22" />
+          <Icon :icon="getInstrument(participant)?.icon || defaultIcon" height="20" />
         </div>
         <div class="who">
           <p class="name">{{ displayNameFor(participant) }}</p>
@@ -23,9 +30,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Icon } from '@iconify/vue';
+import ReelControl from './ReelControl.vue';
 import { formatDistanceToNow } from 'date-fns';
 import { enUS, uk as ukLocale } from 'date-fns/locale';
-import { INSTRUMENTS, type InstrumentOption } from '@/constants/instruments';
+import { INSTRUMENTS, instrumentKnobStyle, type InstrumentOption } from '@/constants/instruments';
 import type { Participant } from '@/types';
 import { useLocalization, instrumentNameKey } from '@/localization';
 
@@ -34,6 +42,8 @@ defineProps<{
 }>();
 
 const defaultIcon = 'mdi:music-note';
+/** Counter drum runs 0…99; it rolls itself when the roster changes. */
+const COUNT_VALUES = Array.from({ length: 100 }, (_, i) => i);
 const instrumentLookup = computed(() =>
   Object.fromEntries(INSTRUMENTS.map((instrument) => [instrument.id, instrument]))
 );
@@ -61,18 +71,8 @@ function displayNameFor(participant: Participant): string {
   return instrument ? t(instrumentNameKey(instrument.id)) : participant.displayName;
 }
 
-/** Brass collar, instrument-coloured cap: the knob face is tinted per player. */
 function getAvatarStyle(participant: Participant) {
-  const instrument = getInstrument(participant);
-  if (!instrument) {
-    return {};
-  }
-  return {
-    '--knob-face': instrument.color,
-    '--knob-face-hi': `color-mix(in srgb, ${instrument.color} 45%, #fff3d6)`,
-    '--knob-face-lo': `color-mix(in srgb, ${instrument.color} 72%, #000)`,
-    color: instrument.textColor || 'var(--avatar-fallback-text)'
-  };
+  return instrumentKnobStyle(getInstrument(participant));
 }
 </script>
 
@@ -93,20 +93,10 @@ function getAvatarStyle(participant: Participant) {
   border-bottom: 1px solid var(--panel-border-soft);
 }
 
-/* Crew count as a stamped brass counter, not a stray heading. */
+/* Counter drum: same housing as the console reels, but it turns on its own. */
 .crew-count {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.1rem;
-  line-height: 1;
-  color: var(--accent-strong);
-  padding: 0.3rem 0.6rem;
-  min-width: 34px;
-  text-align: center;
-  border-radius: var(--r-well);
-  background: var(--control-bg);
-  border: 1px solid var(--surface-button-border-muted);
-  box-shadow: var(--input-shadow);
+  width: 50px;
+  flex: 0 0 auto;
 }
 
 .participant-list {
@@ -136,8 +126,8 @@ function getAvatarStyle(participant: Participant) {
 
 /* Brass-bezelled crew badge. */
 .avatar {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;

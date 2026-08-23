@@ -20,8 +20,9 @@
       v-else
       ref="windowEl"
       class="reel__window"
-      role="slider"
-      :tabindex="disabled ? -1 : 0"
+      :class="{ 'reel__window--readonly': readonly }"
+      :role="readonly ? 'status' : 'slider'"
+      :tabindex="readonly || disabled ? -1 : 0"
       :aria-label="ariaLabel"
       :aria-valuemin="values[0]"
       :aria-valuemax="values[values.length - 1]"
@@ -67,10 +68,12 @@ const props = withDefaults(
     editable?: boolean;
     /** Unit engraved on the drum, fixed just right of the live slot. */
     unit?: string;
+    /** Display only: the drum still rolls to new values, but cannot be turned by hand. */
+    readonly?: boolean;
     disabled?: boolean;
-    size?: 'lg' | 'sm';
+    size?: 'lg' | 'sm' | 'xs';
   }>(),
-  { editable: false, disabled: false, size: 'lg', unit: undefined }
+  { editable: false, disabled: false, readonly: false, size: 'lg', unit: undefined }
 );
 
 const emit = defineEmits<{
@@ -80,7 +83,7 @@ const emit = defineEmits<{
 }>();
 
 /** Slot width in px; must match the CSS below. */
-const ITEM_WIDTH = { lg: 74, sm: 58 } as const;
+const ITEM_WIDTH = { lg: 74, sm: 58, xs: 40 } as const;
 /** Cells rendered either side of centre; the rest never reach the DOM. */
 const RENDER_RADIUS = 5;
 const DRAG_SLOP_PX = 4;
@@ -163,7 +166,7 @@ let startPosition = 0;
 let moved = 0;
 
 function onPointerDown(event: PointerEvent) {
-  if (props.disabled) return;
+  if (props.disabled || props.readonly) return;
   const target = event.currentTarget as HTMLElement;
   target.setPointerCapture(event.pointerId);
   dragging.value = true;
@@ -218,7 +221,7 @@ function slotFromClientX(clientX: number) {
 let wheelTimer: number | null = null;
 
 function onWheel(event: WheelEvent) {
-  if (props.disabled) return;
+  if (props.disabled || props.readonly) return;
   const step = (event.deltaY || event.deltaX) > 0 ? 1 : -1;
   position.value = clampIndex(Math.round(position.value) + step);
   applyIndex(position.value, false);
@@ -230,7 +233,7 @@ function onWheel(event: WheelEvent) {
 }
 
 function onKeyDown(event: KeyboardEvent) {
-  if (props.disabled) return;
+  if (props.disabled || props.readonly) return;
   const jumps: Record<string, number> = {
     ArrowLeft: -1,
     ArrowDown: -1,
@@ -323,8 +326,16 @@ onBeforeUnmount(() => {
   height: 50px;
 }
 
+.reel--xs .reel__window {
+  height: 36px;
+}
+
 .reel__window:active {
   cursor: grabbing;
+}
+
+.reel__window--readonly {
+  cursor: default;
 }
 
 .reel__window:focus-visible {
@@ -387,6 +398,10 @@ onBeforeUnmount(() => {
   font-size: 1.25rem;
 }
 
+.reel--xs .reel__cell {
+  font-size: 0.95rem;
+}
+
 .reel__cell--active {
   color: var(--accent-strong);
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 14px rgba(216, 171, 72, 0.35);
@@ -412,6 +427,19 @@ onBeforeUnmount(() => {
 }
 
 /* Brass detents marking the live slot. */
+.reel--xs .reel__detent {
+  border-left-width: 4px;
+  border-right-width: 4px;
+}
+
+.reel--xs .reel__detent--top {
+  border-top-width: 5px;
+}
+
+.reel--xs .reel__detent--bottom {
+  border-bottom-width: 5px;
+}
+
 .reel__detent {
   position: absolute;
   left: 50%;
@@ -463,6 +491,11 @@ onBeforeUnmount(() => {
 .reel--sm .reel__entry {
   height: 50px;
   font-size: 1.25rem;
+}
+
+.reel--xs .reel__entry {
+  height: 36px;
+  font-size: 0.95rem;
 }
 
 .reel__entry::-webkit-outer-spin-button,

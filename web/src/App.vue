@@ -13,24 +13,21 @@
         </span>
       </div>
       <div class="masthead__switches">
-        <button
-          type="button"
-          class="switch-plate switch-plate--icon tip"
-          :data-tip="themeLabel"
-          :aria-label="themeLabel"
-          @click="toggleTheme"
+        <KnobButton
+          size="sm"
+          :label="themeLabel"
+          @press="toggleTheme"
         >
           <Icon :icon="themeIcon" height="18" />
-        </button>
-        <button
-          type="button"
-          class="switch-plate switch-plate--icon tip tip--end"
-          :data-tip="t('locale.switchTo', { language: nextLocale.label })"
-          :aria-label="t('locale.switchTo', { language: nextLocale.label })"
-          @click="cycleLocale"
+        </KnobButton>
+        <KnobButton
+          size="sm"
+          tip-end
+          :label="t('locale.switchTo', { language: nextLocale.label })"
+          @press="cycleLocale"
         >
-          <Icon :icon="currentLocale.flag" height="20" />
-        </button>
+          <Icon :icon="nextLocale.flag" height="19" />
+        </KnobButton>
       </div>
     </header>
     <section v-if="!isConnected" class="grid">
@@ -63,6 +60,7 @@
         :current-beat="currentBeat"
         :audio-ready="audioReady"
         :instrument-icon="selectedInstrument?.icon"
+        :presets="presets"
         @start="handleStart"
         @stop="handleStop"
         @tempo-change="handleTempoChange"
@@ -71,6 +69,8 @@
         @share="handleShareRoom"
         @change-instrument="handleChangeInstrument"
         @leave="handleLeaveRoom"
+        @save-preset="handleSavePreset"
+        @activate-preset="handleActivatePreset"
       />
     </section>
 
@@ -87,6 +87,7 @@
 <script setup lang="ts">
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr';
 import { Icon } from '@iconify/vue';
+import KnobButton from '@/components/KnobButton.vue';
 import { nanoid } from 'nanoid';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import CreateRoomForm from '@/components/CreateRoomForm.vue';
@@ -102,6 +103,7 @@ import type {
   ConnectionStatus,
   MetronomeSyncPayload,
   Participant,
+  Preset,
   RoomSnapshot,
   RoomState
 } from '@/types';
@@ -128,10 +130,8 @@ const clientId = ref(nanoid());
 const roomIdInput = ref(initialRoute.roomId);
 const { t, locale, setLocale, localeOptions } = useLocalization();
 
-const currentLocale = computed(
-  () => localeOptions.find((option) => option.value === locale.value) ?? localeOptions[0]
-);
-/** The flag button cycles rather than opening a list — two locales, one tap. */
+/** The flag button cycles rather than opening a list — two locales, one tap.
+    It shows the flag of the language you will switch TO, not the current one. */
 const nextLocale = computed(() => {
   const index = localeOptions.findIndex((option) => option.value === locale.value);
   return localeOptions[(index + 1) % localeOptions.length];
@@ -142,6 +142,8 @@ function cycleLocale() {
 }
 const roomState = ref<RoomState | null>(null);
 const participants = ref<Participant[]>([]);
+/** Room-scoped, stored in Redis and shared by everyone in the room. */
+const presets = ref<Preset[]>([]);
 const inviteUrl = ref<string | null>(null);
 const connection = shallowRef<HubConnection | null>(null);
 const connectionStatus = ref<ConnectionStatus>('idle');
@@ -373,6 +375,7 @@ function registerHandlers(hub: HubConnection) {
   hub.on('RoomSnapshot', (snapshot: RoomSnapshot) => {
     roomState.value = snapshot.room;
     participants.value = snapshot.participants;
+    presets.value = snapshot.presets ?? [];
     inviteUrl.value = snapshot.inviteUrl;
     connectionStatus.value = 'connected';
     const self = snapshot.participants.find((p) => p.clientId === clientId.value);
@@ -401,6 +404,16 @@ function registerHandlers(hub: HubConnection) {
       }
     }
     console.info('[clickband] Participant joined', participant);
+  });
+
+  hub.on('PresetActivated', (state: RoomState) => {
+    roomState.value = state;
+    console.info('[clickband] Preset activation changed', state.activePresetSlot);
+  });
+
+  hub.on('PresetSaved', (preset: Preset) => {
+    presets.value = [...presets.value.filter((p) => p.slot !== preset.slot), preset];
+    console.info('[clickband] Preset stored', preset);
   });
 
   hub.on('ParticipantLeft', (clientLeft: string) => {
@@ -558,6 +571,7 @@ async function handleLeaveRoom() {
   metronome.stop();
   roomState.value = null;
   participants.value = [];
+  presets.value = [];
   currentRoomId.value = null;
   inviteUrl.value = null;
   roomIdInput.value = '';
@@ -572,6 +586,31 @@ async function handleLeaveRoom() {
   if (typeof window !== 'undefined') {
     const basePath = window.location.pathname.includes('/rooms') ? '/' : window.location.pathname;
     window.history.replaceState({}, '', basePath);
+  }
+}
+
+async function handleSavePreset(preset: Preset) {
+  if (!currentRoomId.value || !connection.value) return;
+  try {
+    await connection.value.invoke(
+      'SavePreset',
+      currentRoomId.value,
+      preset.slot,
+      preset.tempoBpm,
+      preset.numerator,
+      preset.denominator
+    );
+  } catch (error) {
+    console.error('[clickband] Failed to store preset', error);
+  }
+}
+
+async function handleActivatePreset(slot: number | null) {
+  if (!currentRoomId.value || !connection.value) return;
+  try {
+    await connection.value.invoke('ActivatePreset', currentRoomId.value, slot);
+  } catch (error) {
+    console.error('[clickband] Failed to activate preset', error);
   }
 }
 
@@ -747,43 +786,6 @@ function resolveInitialRoute(): { roomId: string; instrumentId?: string } {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-}
-
-.switch-plate {
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0 0.7rem;
-  font-family: var(--font-stamp);
-  font-size: 0.64rem;
-  font-weight: 400;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  background: var(--ghost-bg);
-  border: 1px solid var(--ghost-border);
-  border-radius: var(--r-hardware);
-  box-shadow: var(--ghost-shadow);
-  text-shadow: none;
-}
-
-.switch-plate:not(:disabled):hover {
-  filter: brightness(1.12);
-  transform: none;
-  box-shadow: var(--ghost-shadow);
-}
-
-.switch-plate__icon {
-  font-size: 0.9rem;
-  color: var(--accent-strong);
-}
-
-.switch-plate--icon {
-  width: 40px;
-  padding: 0;
-  justify-content: center;
-  color: var(--accent-strong);
 }
 
 /* --- Layout -------------------------------------------------------------- */

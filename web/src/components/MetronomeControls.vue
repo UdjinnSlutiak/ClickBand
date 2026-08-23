@@ -21,10 +21,13 @@
           <span
             v-for="beat in accentPattern.length"
             :key="beat"
-            class="lamp"
+            class="lamp jewel-lamp"
             :class="[
               `lamp--a${accentPattern[beat - 1]}`,
-              { 'lamp--lit': currentBeat === beat }
+              {
+                'jewel-lamp--lit': currentBeat === beat,
+                'jewel-lamp--accent': accentPattern[beat - 1] === 2
+              }
             ]"
           />
         </div>
@@ -69,10 +72,10 @@
           tone="primary"
           tip-end
           :label="t('metronome.applyChanges')"
-          :disabled="isBusy || !hasPendingChanges"
-          @press="applyChanges"
+          :disabled="isBusy || !canApply"
+          @press="handleApprove"
         >
-          <Icon icon="mdi:check-bold" height="21" />
+          <Icon icon="mdi:check-bold" height="20" />
         </KnobButton>
       </div>
 
@@ -116,15 +119,25 @@
 
     <p v-else class="empty">{{ t('metronome.emptyState') }}</p>
   </section>
+
+  <PresetBank
+    v-if="roomState"
+    :presets="presetSlots"
+    :armed-index="armedIndex"
+    :engaged-index="activePresetSlot"
+    :spin-signals="spinSignals"
+    @select="handlePresetPress"
+  />
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { ConnectionStatus, RoomState } from '@/types';
+import type { ConnectionStatus, Preset, RoomState } from '@/types';
 import { Icon } from '@iconify/vue';
 import SyncStatusBadge from './SyncStatusBadge.vue';
 import ReelControl from './ReelControl.vue';
 import KnobButton from './KnobButton.vue';
+import PresetBank from './PresetBank.vue';
 import { accentPatternFor, parseSignature } from '@/services/meter';
 import { useLocalization } from '@/localization';
 
@@ -139,6 +152,8 @@ const props = defineProps<{
   audioReady: boolean;
   /** Icon of the instrument currently chosen — the swap button shows what you are. */
   instrumentIcon?: string;
+  /** Room-scoped presets from the server, in no particular order. */
+  presets?: Preset[];
 }>();
 
 const emit = defineEmits<{
@@ -150,6 +165,8 @@ const emit = defineEmits<{
   'change-instrument': [];
   leave: [];
   'time-signature-change': [string];
+  'save-preset': [Preset];
+  'activate-preset': [number | null];
 }>();
 
 const TEMPO_MIN = 40;
@@ -182,6 +199,110 @@ function applyChanges() {
   if (pendingSignature.value !== props.roomState?.timeSignature) {
     emit('time-signature-change', pendingSignature.value);
   }
+}
+
+/* --- Presets --------------------------------------------------------------
+   Three states per slot: empty (knob dead), filled (knob live, lamp dark), and
+   engaged (lamp lit, its values driving the room). Arming an empty slot puts
+   the approve knob into "save into preset" mode instead of "send to room".
+   -------------------------------------------------------------------------- */
+const PRESET_COUNT = 10;
+
+/** Server list projected onto fixed slots, so slot N is always knob N. */
+const presetSlots = computed<(Preset | null)[]>(() => {
+  const slots: (Preset | null)[] = Array(PRESET_COUNT).fill(null);
+  for (const preset of props.presets ?? []) {
+    if (preset.slot >= 0 && preset.slot < PRESET_COUNT) {
+      slots[preset.slot] = preset;
+    }
+  }
+  return slots;
+});
+
+const armedIndex = ref<number | null>(null);
+const spinSignals = ref<number[]>(Array(PRESET_COUNT).fill(0));
+
+/** Which preset drives the room — shared by everyone, so it lives in room state. */
+const activePresetSlot = computed(() => props.roomState?.activePresetSlot ?? null);
+
+/** Reel values captured when arming, restored once the preset is stored. */
+let armStash: Preset | null = null;
+
+const canApply = computed(() => armedIndex.value !== null || hasPendingChanges.value);
+
+function currentValues(slot: number): Preset {
+  return {
+    slot,
+    tempoBpm: bpmModel.value,
+    numerator: numeratorModel.value,
+    denominator: denominatorModel.value
+  };
+}
+
+/** Stage values on the reels without touching the room. */
+function stageValues(preset: Preset) {
+  bpmModel.value = preset.tempoBpm;
+  numeratorModel.value = preset.numerator;
+  denominatorModel.value = preset.denominator;
+}
+
+function spinSlot(index: number) {
+  spinSignals.value[index] += 1;
+}
+
+function handlePresetPress(index: number) {
+  const preset = presetSlots.value[index];
+
+  if (!preset) {
+    // Empty slot: arm it, or cancel if it was already armed.
+    if (armedIndex.value === index) {
+      if (armStash) stageValues(armStash);
+      armStash = null;
+      armedIndex.value = null;
+      return;
+    }
+    if (armedIndex.value !== null && armStash) {
+      stageValues(armStash);
+    }
+    armStash = currentValues(index);
+    armedIndex.value = index;
+    return;
+  }
+
+  // A filled slot cancels any pending assignment first.
+  if (armedIndex.value !== null) {
+    if (armStash) stageValues(armStash);
+    armStash = null;
+    armedIndex.value = null;
+  }
+
+  // Engaging and releasing are room-wide, so the server decides and tells everyone.
+  emit('activate-preset', activePresetSlot.value === index ? null : index);
+}
+
+/** Every client turns the knobs that changed, not just the one who pressed. */
+watch(activePresetSlot, (next, previous) => {
+  if (previous !== null && previous !== undefined) spinSlot(previous);
+  if (next !== null && next !== undefined) spinSlot(next);
+});
+
+/** Approve while armed stores into the preset and leaves the room alone. */
+function storeArmedPreset() {
+  const index = armedIndex.value;
+  if (index === null) return;
+  emit('save-preset', currentValues(index));
+  spinSlot(index);
+  if (armStash) stageValues(armStash);
+  armStash = null;
+  armedIndex.value = null;
+}
+
+function handleApprove() {
+  if (armedIndex.value !== null) {
+    storeArmedPreset();
+    return;
+  }
+  applyChanges();
 }
 
 const isRunning = computed(() => props.roomState?.status === 1);
@@ -284,55 +405,30 @@ function formatRoomId(id?: string | null): string {
   justify-content: center;
 }
 
+/* Jewel pilot lamp: smooth dark bezel, faceted red glass, bright highlight.
+   The knurl on the real part is on the side of the base and barely shows from
+   above — at this size it only turns into noise, so it is left out. */
 .lamp {
-  --lamp-glass: var(--lamp-glass-off);
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--knob-edge);
-  background-image:
-    radial-gradient(circle closest-side at 37% 27%, rgba(255, 255, 255, 0.5), transparent 33%),
-    var(--lamp-glass),
-    repeating-conic-gradient(
-      from 0deg,
-      var(--knob-ridge-hi) 0deg 5deg,
-      var(--knob-ridge-lo) 5deg 10deg
-    );
-  box-shadow:
-    inset 0 -1px 3px rgba(0, 0, 0, 0.55),
-    inset 0 1px 1px rgba(255, 240, 205, 0.25),
-    0 2px 5px rgba(0, 0, 0, 0.5);
-  transition: box-shadow 110ms linear, transform 110ms linear;
+  width: 34px;
+  height: 34px;
 }
 
 .lamp--a1 {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
 }
 
 .lamp--a0 {
-  width: 23px;
-  height: 23px;
+  width: 25px;
+  height: 25px;
 }
 
-/* Powered: the jewel lights and throws a bloom onto the panel. */
-.lamp--lit {
-  --lamp-glass: var(--lamp-glass-on);
-  box-shadow:
-    inset 0 -1px 3px rgba(0, 0, 0, 0.4),
-    inset 0 1px 2px rgba(255, 250, 225, 0.45),
-    0 0 16px 3px var(--lamp-bloom),
-    0 2px 5px rgba(0, 0, 0, 0.5);
+/* Beat lamps also swell slightly as they fire. */
+.lamp.jewel-lamp--lit {
   transform: scale(1.08);
 }
 
-.lamp--a2.lamp--lit {
-  --lamp-glass: var(--lamp-glass-accent);
-  box-shadow:
-    inset 0 -1px 3px rgba(0, 0, 0, 0.4),
-    inset 0 1px 2px rgba(255, 250, 225, 0.5),
-    0 0 20px 4px var(--lamp-bloom-accent),
-    0 2px 5px rgba(0, 0, 0, 0.5);
+.lamp--a2.jewel-lamp--lit {
   transform: scale(1.14);
 }
 

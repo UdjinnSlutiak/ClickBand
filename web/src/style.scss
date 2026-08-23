@@ -177,15 +177,24 @@
   --knob-face-lo: #7d5c18;
   --knob-ridge-hi: #e8cf90;
   --knob-ridge-lo: #5c430f;
-  --knob-mark: rgba(52, 34, 6, 0.85);
+  --knob-mark: rgba(24, 15, 4, 0.8);
   --knob-dead-hi: #3a3122;
   --knob-dead: #241d13;
   --knob-dead-icon: rgba(242, 228, 198, 0.45);
-  --lamp-glass-off: radial-gradient(circle closest-side at 50% 50%, #3d2c14 0 16%, #1e1509 46%, #0b0703 70%, transparent 71%);
-  --lamp-glass-on: radial-gradient(circle closest-side at 50% 50%, #fff8e0 0 15%, #f2b62c 43%, #8a5a10 70%, transparent 71%);
-  --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 13%, #ff9c46 41%, #8c3a10 70%, transparent 71%);
-  --lamp-bloom: rgba(242, 182, 44, 0.55);
-  --lamp-bloom-accent: rgba(255, 140, 60, 0.6);
+  --knob-tooth-hi: #4b4238;
+  --knob-tooth-lo: #0d0a06;
+  --knob-groove-hi: rgba(255, 246, 222, 0.18);
+  --knob-groove-lo: rgba(0, 0, 0, 0.13);
+  --lamp-bezel-hi: #4c4c4f;
+  --lamp-bezel-lo: #141416;
+  --lamp-bezel-edge: #08080a;
+  --lamp-facet-hi: rgba(255, 255, 255, 0.07);
+  --lamp-facet-lo: rgba(0, 0, 0, 0.09);
+  --lamp-glass-off: radial-gradient(circle closest-side at 50% 50%, #8d3128 0 28%, #5c1c18 68%, #370f0d 100%);
+  --lamp-glass-on: radial-gradient(circle closest-side at 50% 50%, #ffdcc6 0 12%, #f4432a 46%, #9c1407 100%);
+  --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 12%, #ff7f3f 42%, #b63806 100%);
+  --lamp-bloom: rgba(244, 67, 42, 0.6);
+  --lamp-bloom-accent: rgba(255, 127, 63, 0.68);
 }
 
 /* --- Light theme: "Blueprint & Parchment" -------------------------------- */
@@ -305,15 +314,24 @@
   --knob-face-lo: #a07e2a;
   --knob-ridge-hi: #f3e2b4;
   --knob-ridge-lo: #8d6c22;
-  --knob-mark: rgba(60, 42, 8, 0.8);
+  --knob-mark: rgba(40, 28, 6, 0.72);
   --knob-dead-hi: #ded2b6;
   --knob-dead: #c4b694;
   --knob-dead-icon: rgba(60, 45, 20, 0.55);
-  --lamp-glass-off: radial-gradient(circle closest-side at 50% 50%, #d6c49c 0 16%, #b9a67c 46%, #8d7a54 70%, transparent 71%);
-  --lamp-glass-on: radial-gradient(circle closest-side at 50% 50%, #fffdf2 0 15%, #f0b429 43%, #9a6a12 70%, transparent 71%);
-  --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 13%, #ff9c46 41%, #a04a18 70%, transparent 71%);
-  --lamp-bloom: rgba(240, 180, 41, 0.5);
-  --lamp-bloom-accent: rgba(255, 140, 60, 0.55);
+  --knob-tooth-hi: #6b6052;
+  --knob-tooth-lo: #221c14;
+  --knob-groove-hi: rgba(255, 255, 255, 0.4);
+  --knob-groove-lo: rgba(90, 65, 18, 0.14);
+  --lamp-bezel-hi: #9a9a9e;
+  --lamp-bezel-lo: #4a4a4e;
+  --lamp-bezel-edge: #2b2b2e;
+  --lamp-facet-hi: rgba(255, 255, 255, 0.13);
+  --lamp-facet-lo: rgba(0, 0, 0, 0.08);
+  --lamp-glass-off: radial-gradient(circle closest-side at 50% 50%, #cf9086 0 28%, #a75b52 68%, #82403a 100%);
+  --lamp-glass-on: radial-gradient(circle closest-side at 50% 50%, #fff0e2 0 12%, #f4432a 46%, #a81a0b 100%);
+  --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 12%, #ff8a4d 42%, #c04409 100%);
+  --lamp-bloom: rgba(244, 67, 42, 0.5);
+  --lamp-bloom-accent: rgba(255, 127, 63, 0.55);
 }
 
 /* --- Base ---------------------------------------------------------------- */
@@ -552,23 +570,58 @@ input[type='range']:active::-webkit-slider-thumb {
 /* --- Knob surface: shared by control knobs and participant badges --------- */
 .knob-surface {
   --knob-mark-shown: var(--knob-mark);
+  position: relative;
   border-radius: 50%;
+  /* Chunky black knurl around the rim — ~26 teeth, each several pixels wide. */
+  background-image: repeating-conic-gradient(
+    from 0deg,
+    var(--knob-tooth-hi) 0deg 7deg,
+    var(--knob-tooth-lo) 7deg 14deg
+  );
+  box-shadow: inset 0 0 4px rgba(0, 0, 0, 0.6);
+}
+
+/* Cap: a large turned-brass disc with concentric machining grooves. */
+.knob-surface::before {
+  content: '';
+  position: absolute;
+  inset: 11%;
+  border-radius: 50%;
+  z-index: 0;
   background-image:
-    radial-gradient(circle closest-side at 50% 25%, var(--knob-mark-shown) 0 1.7px, transparent 2.1px),
-    radial-gradient(circle closest-side at 36% 28%, rgba(255, 250, 235, 0.5), transparent 42%),
+    radial-gradient(circle closest-side at 34% 26%, rgba(255, 255, 255, 0.42), transparent 58%),
+    repeating-radial-gradient(
+      circle closest-side at 50% 50%,
+      var(--knob-groove-hi) 0 1px,
+      var(--knob-groove-lo) 1px 2px
+    ),
     radial-gradient(
       circle closest-side at 50% 50%,
-      var(--knob-face-hi) 0 30%,
-      var(--knob-face) 52%,
-      var(--knob-face-lo) 66%,
-      transparent 67%
-    ),
-    repeating-conic-gradient(
-      from 0deg,
-      var(--knob-ridge-hi) 0deg 4deg,
-      var(--knob-ridge-lo) 4deg 8deg
+      var(--knob-face-hi) 0 25%,
+      var(--knob-face) 68%,
+      var(--knob-face-lo) 100%
     );
-  box-shadow: inset 0 -2px 6px rgba(0, 0, 0, 0.5), inset 0 2px 3px rgba(255, 240, 205, 0.2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+
+/* Pointer: a short bar set into the cap near its edge. */
+.knob-surface::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 17%;
+  width: 3px;
+  height: 8px;
+  margin-left: -1.5px;
+  border-radius: 1px;
+  z-index: 1;
+  background: var(--knob-mark-shown);
+}
+
+/* Anything placed inside a knob sits above the cap. */
+.knob-surface > * {
+  position: relative;
+  z-index: 2;
 }
 
 /* No pointer mark: for knobs that display rather than set something. */
@@ -576,15 +629,63 @@ input[type='range']:active::-webkit-slider-thumb {
   --knob-mark-shown: transparent;
 }
 
-/* Unpowered: same milling, dead metal. */
+/* Unpowered: same machining, dead metal. */
 .knob-surface--dead {
   --knob-face-hi: var(--knob-dead-hi);
   --knob-face: var(--knob-dead);
   --knob-face-lo: var(--knob-dead);
-  --knob-ridge-hi: var(--knob-dead-hi);
-  --knob-ridge-lo: var(--knob-dead);
+  --knob-tooth-hi: var(--knob-dead-hi);
+  --knob-tooth-lo: var(--knob-dead);
   --knob-mark-shown: transparent;
-  box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.35);
+}
+
+/* --- Jewel pilot lamp: shared by the beat row and the preset bank --------- */
+.jewel-lamp {
+  --lamp-glass: var(--lamp-glass-off);
+  position: relative;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1px solid var(--lamp-bezel-edge);
+  background-image: radial-gradient(
+    circle closest-side at 50% 26%,
+    var(--lamp-bezel-hi),
+    var(--lamp-bezel-lo) 88%
+  );
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55), inset 0 -1px 2px rgba(0, 0, 0, 0.6);
+  transition: box-shadow 110ms linear, transform 110ms linear;
+}
+
+/* The jewel. Facets are a whisper of cut glass, not spokes. */
+.jewel-lamp::after {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  background-image:
+    radial-gradient(circle closest-side at 32% 24%, rgba(255, 255, 255, 0.65), transparent 40%),
+    repeating-conic-gradient(
+      from 12deg,
+      var(--lamp-facet-hi) 0deg 22.5deg,
+      var(--lamp-facet-lo) 22.5deg 45deg
+    ),
+    var(--lamp-glass);
+  box-shadow: inset 0 0 4px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+
+.jewel-lamp--lit {
+  --lamp-glass: var(--lamp-glass-on);
+  box-shadow:
+    0 0 16px 3px var(--lamp-bloom),
+    0 2px 5px rgba(0, 0, 0, 0.5),
+    inset 0 0 3px rgba(0, 0, 0, 0.5);
+}
+
+.jewel-lamp--accent.jewel-lamp--lit {
+  --lamp-glass: var(--lamp-glass-accent);
+  box-shadow:
+    0 0 22px 5px var(--lamp-bloom-accent),
+    0 2px 5px rgba(0, 0, 0, 0.5),
+    inset 0 0 3px rgba(0, 0, 0, 0.5);
 }
 
 /* --- Knob tones ---------------------------------------------------------- */

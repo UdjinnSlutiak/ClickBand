@@ -21,6 +21,8 @@ public interface IRoomService
     Task<RoomParticipant> UpsertParticipantAsync(string roomId, RoomParticipant participant, CancellationToken cancellationToken);
     Task RemoveParticipantAsync(string roomId, string clientId, CancellationToken cancellationToken);
     Task RecordClientOffsetAsync(string roomId, string clientId, double offsetMs, CancellationToken cancellationToken);
+    Task<RoomPreset> SetPresetAsync(string roomId, int slot, int tempoBpm, int numerator, int denominator, CancellationToken cancellationToken);
+    Task<RoomState> ActivatePresetAsync(string roomId, int? slot, CancellationToken cancellationToken);
 }
 
 public sealed class RoomService : IRoomService
@@ -79,7 +81,7 @@ public sealed class RoomService : IRoomService
 
         await _repository.SaveRoomAsync(state, _roomOptions.Ttl, cancellationToken);
         _logger.LogInformation("Room {RoomId} persisted to Redis", roomId);
-        return new RoomDetails(state, Array.Empty<RoomParticipant>());
+        return new RoomDetails(state, Array.Empty<RoomParticipant>(), Array.Empty<RoomPreset>());
     }
 
     public async Task<RoomDetails?> GetRoomAsync(string roomId, CancellationToken cancellationToken)
@@ -91,7 +93,8 @@ public sealed class RoomService : IRoomService
         }
 
         var participants = await _repository.GetParticipantsAsync(roomId, cancellationToken);
-        return new RoomDetails(state, participants);
+        var presets = await _repository.GetPresetsAsync(roomId, cancellationToken);
+        return new RoomDetails(state, participants, presets);
     }
 
     public Task<RoomState> ScheduleMetronomeStartAsync(string roomId, CancellationToken cancellationToken)
@@ -123,7 +126,10 @@ public sealed class RoomService : IRoomService
     public Task<RoomState> ChangeTempoAsync(string roomId, int tempoBpm, CancellationToken cancellationToken)
     {
         var normalizedTempo = Math.Clamp(tempoBpm, 40, 320);
-        return UpdateRoomAsync(roomId, state => state with { TempoBpm = normalizedTempo }, cancellationToken);
+        return UpdateRoomAsync(
+            roomId,
+            state => state with { TempoBpm = normalizedTempo, ActivePresetSlot = null },
+            cancellationToken);
     }
 
     public Task<RoomState> ChangeTimeSignatureAsync(string roomId, string timeSignature, CancellationToken cancellationToken)
@@ -134,7 +140,10 @@ public sealed class RoomService : IRoomService
         }
 
         var normalized = timeSignature.Trim();
-        return UpdateRoomAsync(roomId, state => state with { TimeSignature = normalized }, cancellationToken);
+        return UpdateRoomAsync(
+            roomId,
+            state => state with { TimeSignature = normalized, ActivePresetSlot = null },
+            cancellationToken);
     }
 
     public async Task<RoomState?> CloseRoomAsync(string roomId, CancellationToken cancellationToken)
@@ -179,6 +188,55 @@ public sealed class RoomService : IRoomService
     public Task RecordClientOffsetAsync(string roomId, string clientId, double offsetMs, CancellationToken cancellationToken)
     {
         return _repository.SaveClockOffsetAsync(roomId, clientId, offsetMs, _roomOptions.Ttl, cancellationToken);
+    }
+
+    public async Task<RoomPreset> SetPresetAsync(string roomId, int slot, int tempoBpm, int numerator, int denominator, CancellationToken cancellationToken)
+    {
+        var room = await _repository.GetRoomAsync(roomId, cancellationToken)
+                   ?? throw new InvalidOperationException("Room not found");
+
+        if (slot < 0 || slot >= _roomOptions.PresetSlots)
+        {
+            throw new InvalidOperationException("Preset slot is out of range.");
+        }
+
+        var preset = new RoomPreset
+        {
+            Slot = slot,
+            TempoBpm = Math.Clamp(tempoBpm, 40, 320),
+            Numerator = Math.Clamp(numerator, 1, 32),
+            Denominator = Math.Clamp(denominator, 1, 64)
+        };
+
+        await _repository.SavePresetAsync(room.RoomId, preset, _roomOptions.Ttl, cancellationToken);
+        _logger.LogInformation("Preset {Slot} stored for room {RoomId}", slot, roomId);
+        return preset;
+    }
+
+    /// <summary>
+    /// Engages a preset for the whole room, or releases the current one when slot is null.
+    /// Engaging also applies the preset's tempo and signature, so every client follows.
+    /// </summary>
+    public async Task<RoomState> ActivatePresetAsync(string roomId, int? slot, CancellationToken cancellationToken)
+    {
+        if (slot is null)
+        {
+            return await UpdateRoomAsync(roomId, state => state with { ActivePresetSlot = null }, cancellationToken);
+        }
+
+        var presets = await _repository.GetPresetsAsync(roomId, cancellationToken);
+        var preset = presets.FirstOrDefault(p => p.Slot == slot.Value)
+                     ?? throw new InvalidOperationException("Preset is empty.");
+
+        return await UpdateRoomAsync(
+            roomId,
+            state => state with
+            {
+                TempoBpm = preset.TempoBpm,
+                TimeSignature = $"{preset.Numerator}/{preset.Denominator}",
+                ActivePresetSlot = preset.Slot
+            },
+            cancellationToken);
     }
 
     public async Task<RoomParticipant> UpdateParticipantInstrumentAsync(string roomId, string clientId, string instrumentId, string displayName, CancellationToken cancellationToken)

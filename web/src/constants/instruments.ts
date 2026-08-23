@@ -17,3 +17,16 @@ export const INSTRUMENTS: InstrumentOption[] = [
   { id: 'vocal', label: 'Vocal', description: 'Lead or backing voice', icon: 'mdi:microphone-variant', color: '#8a2c2b', textColor: '#ffd7c8' },
   { id: 'other', label: 'Other', description: 'Anything else', icon: 'mdi:music', color: '#3a4a3f', textColor: '#e3f5d7' }
 ];
+
+/** Brass collar with the instrument's colour as the knob cap. */
+export function instrumentKnobStyle(instrument?: InstrumentOption): Record<string, string> {
+  if (!instrument) {
+    return {};
+  }
+  return {
+    '--knob-face': instrument.color,
+    '--knob-face-hi': `color-mix(in srgb, ${instrument.color} 45%, #fff3d6)`,
+    '--knob-face-lo': `color-mix(in srgb, ${instrument.color} 72%, #000)`,
+    color: instrument.textColor || 'var(--avatar-fallback-text)'
+  };
+}

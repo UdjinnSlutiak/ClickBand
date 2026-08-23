@@ -11,5 +11,8 @@ public record RoomState
     public DateTimeOffset? LastServerBeatTimestamp { get; init; }
     public DateTimeOffset? ScheduledStartAt { get; init; }
     public string? CreatedBy { get; init; }
+
+    /// <summary>Preset slot currently driving the room, or null when the tempo was set by hand.</summary>
+    public int? ActivePresetSlot { get; init; }
     public double BeatIntervalMs => 60000d / Math.Max(1, TempoBpm);
 }

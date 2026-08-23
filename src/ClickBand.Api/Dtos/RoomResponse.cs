@@ -14,8 +14,10 @@ public record RoomResponse
     public DateTimeOffset? ScheduledStartAt { get; init; }
     public DateTimeOffset? LastServerBeatTimestamp { get; init; }
     public string? CreatedBy { get; init; }
+    public int? ActivePresetSlot { get; init; }
     public required string InviteUrl { get; init; }
     public required IReadOnlyCollection<ParticipantDto> Participants { get; init; }
+    public required IReadOnlyCollection<PresetDto> Presets { get; init; }
 
     public static RoomResponse FromRoomDetails(RoomDetails details, string inviteUrl)
     {
@@ -30,12 +32,16 @@ public record RoomResponse
             ScheduledStartAt = details.State.ScheduledStartAt,
             LastServerBeatTimestamp = details.State.LastServerBeatTimestamp,
             CreatedBy = details.State.CreatedBy,
+            ActivePresetSlot = details.State.ActivePresetSlot,
             InviteUrl = inviteUrl,
             Participants = details.Participants
                 .Select(p => new ParticipantDto(p.ClientId, p.DisplayName, p.JoinedAt)
                 {
                     InstrumentId = TryGetInstrument(p)
                 })
+                .ToArray(),
+            Presets = details.Presets
+                .Select(p => new PresetDto(p.Slot, p.TempoBpm, p.Numerator, p.Denominator))
                 .ToArray()
         };
     }

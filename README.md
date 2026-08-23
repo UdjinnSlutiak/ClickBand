@@ -19,7 +19,7 @@ ClickBand.sln
   * `POST /api/telegram/webhook` – Telegram webhook guarded with `X-Telegram-Bot-Api-Secret-Token`.
   * `GET /health` – liveness and Redis health.
 * **Real-time**: `/hubs/rooms` exposes hub methods for joining rooms, requesting metronome start/stop/tempo changes and clock pings. Server broadcasts snapshots, participant changes and sync payloads.
-* **Redis schema**: room state (`room:{id}:state`), participants (`room:{id}:participants`), clock offsets (`room:{id}:client:{clientId}:offset`).
+* **Redis schema**: room state (`room:{id}:state`), participants (`room:{id}:participants`), presets (`room:{id}:presets`, one hash field per slot), clock offsets (`room:{id}:client:{clientId}:offset`). All share the room TTL and are removed when the room is closed.
 
 ### Configuration
 

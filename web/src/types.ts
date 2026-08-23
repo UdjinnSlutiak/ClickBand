@@ -8,6 +8,8 @@ export interface RoomState {
   scheduledStartAt?: string;
   lastServerBeatTimestamp?: string;
   createdBy?: string;
+  /** Preset slot driving the room, or null when the tempo was set by hand. */
+  activePresetSlot?: number | null;
 }
 
 export interface Participant {
@@ -21,6 +23,7 @@ export interface Participant {
 export interface RoomSnapshot {
   room: RoomState;
   participants: Participant[];
+  presets: Preset[];
   inviteUrl: string;
 }
 
@@ -57,3 +60,11 @@ export interface ClockSyncResponse {
 }
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+
+/** A stored tempo + time signature that a preset knob can recall. */
+export interface Preset {
+  slot: number;
+  tempoBpm: number;
+  numerator: number;
+  denominator: number;
+}

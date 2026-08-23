@@ -4,6 +4,7 @@
     class="knob-amp tip"
     :class="[
       `knob-amp--${tone}`,
+      `knob-amp--${size}`,
       {
         'knob-amp--spin': spinning,
         'knob-amp--inactive': inactive,
@@ -28,41 +29,63 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
 const props = withDefaults(
   defineProps<{
     label: string;
     disabled?: boolean;
     tone?: 'brass' | 'primary' | 'danger';
+    size?: 'md' | 'sm';
     /** Powered-down look while staying pressable — for on/off knobs. */
     inactive?: boolean;
     tipEnd?: boolean;
     tipStart?: boolean;
+    /** Bump this to spin the knob from outside, without a click. */
+    spinSignal?: number;
   }>(),
-  { disabled: false, tone: 'brass', inactive: false, tipEnd: false, tipStart: false }
+  {
+    disabled: false,
+    tone: 'brass',
+    size: 'md',
+    inactive: false,
+    tipEnd: false,
+    tipStart: false,
+    spinSignal: 0
+  }
 );
 
 const emit = defineEmits<{ press: [] }>();
 
 const spinning = ref(false);
 
-function press() {
-  if (props.disabled) return;
-  // Re-trigger cleanly if the knob is hit again mid-turn.
+/** Re-trigger cleanly if the knob turns again mid-spin. */
+function turn() {
   spinning.value = false;
   requestAnimationFrame(() => {
     spinning.value = true;
   });
+}
+
+function press() {
+  if (props.disabled) return;
+  turn();
   emit('press');
 }
+
+watch(
+  () => props.spinSignal,
+  (next, previous) => {
+    if (next !== previous) turn();
+  }
+);
 </script>
 
 <style scoped>
 .knob-amp {
   position: relative;
-  width: 50px;
-  height: 50px;
+  width: 56px;
+  height: 56px;
   flex: 0 0 auto;
   padding: 0;
   border-radius: 50%;
@@ -77,6 +100,11 @@ function press() {
   color: var(--knob-icon);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(247, 227, 176, 0.14);
   transition: transform 0.1s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.knob-amp--sm {
+  width: 44px;
+  height: 44px;
 }
 
 .knob-amp__face {

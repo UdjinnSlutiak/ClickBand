@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Linq;
 using ClickBand.Api.Dtos;
 using ClickBand.Api.Models;
 using ClickBand.Api.Options;
@@ -75,6 +76,7 @@ public sealed class RoomsHub : Hub
         {
             room = room.State,
             participants = room.Participants,
+            presets = room.Presets.Select(ToDto),
             inviteUrl = _linkBuilder.BuildRoomUrl(room.State.RoomId)
         });
 
@@ -181,6 +183,42 @@ public sealed class RoomsHub : Hub
             InstrumentId = instrumentId
         });
     }
+
+    /// <summary>Engages a preset room-wide, or releases it when slot is null.</summary>
+    public async Task ActivatePreset(string roomId, int? slot)
+    {
+        RoomState state;
+        try
+        {
+            state = await _roomService.ActivatePresetAsync(roomId, slot, Context.ConnectionAborted);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new HubException(ex.Message);
+        }
+
+        await Clients.Group(RoomGroup(roomId)).SendAsync("PresetActivated", state);
+    }
+
+    /// <summary>Stores a preset for the room; every client in it gets the update.</summary>
+    public async Task SavePreset(string roomId, int slot, int tempoBpm, int numerator, int denominator)
+    {
+        RoomPreset preset;
+        try
+        {
+            preset = await _roomService.SetPresetAsync(
+                roomId, slot, tempoBpm, numerator, denominator, Context.ConnectionAborted);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new HubException(ex.Message);
+        }
+
+        await Clients.Group(RoomGroup(roomId)).SendAsync("PresetSaved", ToDto(preset));
+    }
+
+    private static PresetDto ToDto(RoomPreset preset) =>
+        new(preset.Slot, preset.TempoBpm, preset.Numerator, preset.Denominator);
 
     /// <summary>
     /// Answers a clock-synchronization ping. The reply is built and returned without awaiting any I/O:

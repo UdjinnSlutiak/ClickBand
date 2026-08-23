@@ -16,6 +16,8 @@ public interface IRoomRepository
     Task UpsertParticipantAsync(RoomParticipant participant, TimeSpan ttl, CancellationToken cancellationToken);
     Task RemoveParticipantAsync(string roomId, string clientId, CancellationToken cancellationToken);
     Task SaveClockOffsetAsync(string roomId, string clientId, double offsetMs, TimeSpan ttl, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<RoomPreset>> GetPresetsAsync(string roomId, CancellationToken cancellationToken);
+    Task SavePresetAsync(string roomId, RoomPreset preset, TimeSpan ttl, CancellationToken cancellationToken);
 }
 
 public sealed class RedisRoomRepository : IRoomRepository
@@ -37,6 +39,7 @@ public sealed class RedisRoomRepository : IRoomRepository
         _logger.LogDebug("Saving room key {Key} with TTL {Ttl}", key, ttl);
         await _db.StringSetAsync(key, payload, ttl);
         await _db.KeyExpireAsync(ParticipantsKey(state.RoomId), ttl);
+        await _db.KeyExpireAsync(PresetsKey(state.RoomId), ttl);
     }
 
     public async Task<RoomState?> GetRoomAsync(string roomId, CancellationToken cancellationToken)
@@ -54,7 +57,8 @@ public sealed class RedisRoomRepository : IRoomRepository
         var keys = new RedisKey[]
         {
             RoomStateKey(roomId),
-            ParticipantsKey(roomId)
+            ParticipantsKey(roomId),
+            PresetsKey(roomId)
         };
         await _db.KeyDeleteAsync(keys);
     }
@@ -103,7 +107,33 @@ public sealed class RedisRoomRepository : IRoomRepository
         return _db.StringSetAsync(key, offsetMs, ttl);
     }
 
+    public async Task<IReadOnlyCollection<RoomPreset>> GetPresetsAsync(string roomId, CancellationToken cancellationToken)
+    {
+        var entries = await _db.HashGetAllAsync(PresetsKey(roomId));
+        if (entries.Length == 0)
+        {
+            return Array.Empty<RoomPreset>();
+        }
+
+        return entries
+            .Select(entry => JsonSerializer.Deserialize<RoomPreset>(entry.Value!, SerializerOptions))
+            .Where(preset => preset is not null)
+            .Select(preset => preset!)
+            .OrderBy(preset => preset.Slot)
+            .ToArray();
+    }
+
+    /// <summary>One hash field per slot, so two clients storing different slots cannot clobber each other.</summary>
+    public async Task SavePresetAsync(string roomId, RoomPreset preset, TimeSpan ttl, CancellationToken cancellationToken)
+    {
+        var key = PresetsKey(roomId);
+        var payload = JsonSerializer.Serialize(preset, SerializerOptions);
+        await _db.HashSetAsync(key, preset.Slot, payload);
+        await _db.KeyExpireAsync(key, ttl);
+    }
+
     private static string RoomStateKey(string roomId) => $"room:{roomId}:state";
+    private static string PresetsKey(string roomId) => $"room:{roomId}:presets";
     private static string ParticipantsKey(string roomId) => $"room:{roomId}:participants";
     private static string ClockOffsetKey(string roomId, string clientId) => $"room:{roomId}:client:{clientId}:offset";
 }

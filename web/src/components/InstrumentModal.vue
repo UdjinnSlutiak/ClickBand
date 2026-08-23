@@ -15,8 +15,11 @@
           class="tile"
           @click="$emit('select', instrument)"
         >
-          <div class="icon-chip" :style="{ background: instrument.color, color: instrument.textColor || '#f7e7c2' }">
-            <Icon :icon="instrument.icon" height="28" />
+          <div
+            class="icon-chip knob-surface knob-surface--plain"
+            :style="instrumentKnobStyle(instrument)"
+          >
+            <Icon :icon="instrument.icon" height="22" />
           </div>
           <strong>{{ t(instrumentNameKey(instrument.id)) }}</strong>
         </button>
@@ -27,7 +30,7 @@
 
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
-import type { InstrumentOption } from '@/constants/instruments';
+import { instrumentKnobStyle, type InstrumentOption } from '@/constants/instruments';
 import { useLocalization, instrumentNameKey } from '@/localization';
 
 defineProps<{
@@ -130,14 +133,11 @@ const { t } = useLocalization();
 }
 
 .icon-chip {
-  width: 46px;
-  height: 46px;
-  border-radius: var(--r-hardware);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--chip-shadow);
-  border: 1px solid var(--chip-border);
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--knob-edge);
 }
 
 @media (max-width: 520px) {
