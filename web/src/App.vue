@@ -59,23 +59,27 @@
         :is-busy="mutationBusy"
         :current-beat="currentBeat"
         :audio-ready="audioReady"
+        :vibration-ready="vibrationReady"
         :instrument-icon="selectedInstrument?.icon"
         :presets="presets"
         @start="handleStart"
         @stop="handleStop"
         @tempo-change="handleTempoChange"
         @toggle-audio="handleAudioToggle"
+        @toggle-vibration="handleVibrationToggle"
         @time-signature-change="handleTimeSignatureChange"
         @share="handleShareRoom"
         @change-instrument="handleChangeInstrument"
         @leave="handleLeaveRoom"
         @save-preset="handleSavePreset"
+        @clear-preset="handleClearPreset"
         @activate-preset="handleActivatePreset"
       />
     </section>
 
     <ParticipantList v-if="isConnected" :participants="participants" />
     <p v-if="audioError" class="subtle-error">{{ audioError }}</p>
+    <p v-if="vibrationError" class="subtle-error">{{ vibrationError }}</p>
     <InstrumentModal
       v-if="isConnected && showInstrumentModal"
       :instruments="INSTRUMENTS"
@@ -167,6 +171,11 @@ let resyncTimerId: number | null = null;
 const audioReady = ref(false);
 const audioErrorKey = ref<TranslationKey | null>(null);
 const audioError = computed(() => (audioErrorKey.value ? t(audioErrorKey.value) : null));
+const vibrationReady = ref(false);
+const vibrationErrorKey = ref<TranslationKey | null>(null);
+const vibrationError = computed(() =>
+  vibrationErrorKey.value ? t(vibrationErrorKey.value) : null
+);
 const shareFeedback = ref<string | null>(null);
 const isConnected = computed(() => roomState.value !== null);
 const selectedInstrument = ref<InstrumentOption | null>(
@@ -416,6 +425,11 @@ function registerHandlers(hub: HubConnection) {
     console.info('[clickband] Preset stored', preset);
   });
 
+  hub.on('PresetCleared', (slot: number) => {
+    presets.value = presets.value.filter((p) => p.slot !== slot);
+    console.info('[clickband] Preset cleared', slot);
+  });
+
   hub.on('ParticipantLeft', (clientLeft: string) => {
     participants.value = participants.value.filter((p) => p.clientId !== clientLeft);
     console.info('[clickband] Participant left', clientLeft);
@@ -541,6 +555,26 @@ async function handleAudioToggle(enabled: boolean) {
   }
 }
 
+/**
+ * Buzzing needs sticky user activation, so the API is only ever touched from this press.
+ *
+ * There is deliberately no iOS fallback here. Safari exposes no Vibration API, and the
+ * <input type="checkbox" switch> haptic that libraries lean on stopped being scriptable in
+ * iOS 26.5 — only a finger landing on the control itself fires the Taptic Engine now. A
+ * metronome fires on a schedule, not on taps, so there is nothing to hook into.
+ */
+function handleVibrationToggle(enabled: boolean) {
+  if (!enabled) {
+    metronome.disableVibration();
+    vibrationReady.value = false;
+    vibrationErrorKey.value = null;
+    return;
+  }
+
+  vibrationReady.value = metronome.enableVibration();
+  vibrationErrorKey.value = vibrationReady.value ? null : 'vibration.unsupported';
+}
+
 async function handleTimeSignatureChange(signature: string) {
   if (!currentRoomId.value || !connection.value) return;
   mutationBusy.value = true;
@@ -572,6 +606,8 @@ async function handleLeaveRoom() {
   roomState.value = null;
   participants.value = [];
   presets.value = [];
+  vibrationReady.value = false;
+  vibrationErrorKey.value = null;
   currentRoomId.value = null;
   inviteUrl.value = null;
   roomIdInput.value = '';
@@ -602,6 +638,15 @@ async function handleSavePreset(preset: Preset) {
     );
   } catch (error) {
     console.error('[clickband] Failed to store preset', error);
+  }
+}
+
+async function handleClearPreset(slot: number) {
+  if (!currentRoomId.value || !connection.value) return;
+  try {
+    await connection.value.invoke('ClearPreset', currentRoomId.value, slot);
+  } catch (error) {
+    console.error('[clickband] Failed to clear preset', error);
   }
 }
 

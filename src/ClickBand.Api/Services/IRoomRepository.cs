@@ -18,6 +18,7 @@ public interface IRoomRepository
     Task SaveClockOffsetAsync(string roomId, string clientId, double offsetMs, TimeSpan ttl, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<RoomPreset>> GetPresetsAsync(string roomId, CancellationToken cancellationToken);
     Task SavePresetAsync(string roomId, RoomPreset preset, TimeSpan ttl, CancellationToken cancellationToken);
+    Task DeletePresetAsync(string roomId, int slot, CancellationToken cancellationToken);
 }
 
 public sealed class RedisRoomRepository : IRoomRepository
@@ -130,6 +131,11 @@ public sealed class RedisRoomRepository : IRoomRepository
         var payload = JsonSerializer.Serialize(preset, SerializerOptions);
         await _db.HashSetAsync(key, preset.Slot, payload);
         await _db.KeyExpireAsync(key, ttl);
+    }
+
+    public Task DeletePresetAsync(string roomId, int slot, CancellationToken cancellationToken)
+    {
+        return _db.HashDeleteAsync(PresetsKey(roomId), slot);
     }
 
     private static string RoomStateKey(string roomId) => $"room:{roomId}:state";

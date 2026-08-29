@@ -1,18 +1,19 @@
 <template>
   <button
     type="button"
-    class="knob-amp tip"
+    class="knob-amp"
     :class="[
       `knob-amp--${tone}`,
       `knob-amp--${size}`,
       {
+        tip: !tipHidden,
         'knob-amp--spin': spinning,
         'knob-amp--inactive': inactive,
         'tip--end': tipEnd,
         'tip--start': tipStart
       }
     ]"
-    :data-tip="label"
+    :data-tip="tipHidden ? null : label"
     :aria-label="label"
     :disabled="disabled"
     @click="press"
@@ -41,6 +42,8 @@ const props = withDefaults(
     inactive?: boolean;
     tipEnd?: boolean;
     tipStart?: boolean;
+    /** Mute the tooltip while something else is covering the knob. */
+    tipHidden?: boolean;
     /** Bump this to spin the knob from outside, without a click. */
     spinSignal?: number;
   }>(),
@@ -51,6 +54,7 @@ const props = withDefaults(
     inactive: false,
     tipEnd: false,
     tipStart: false,
+    tipHidden: false,
     spinSignal: 0
   }
 );

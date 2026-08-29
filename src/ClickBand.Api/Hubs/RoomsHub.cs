@@ -217,6 +217,24 @@ public sealed class RoomsHub : Hub
         await Clients.Group(RoomGroup(roomId)).SendAsync("PresetSaved", ToDto(preset));
     }
 
+    /// <summary>Empties a preset slot for the room; every client in it gets the update.</summary>
+    public async Task ClearPreset(string roomId, int slot)
+    {
+        RoomState state;
+        try
+        {
+            state = await _roomService.ClearPresetAsync(roomId, slot, Context.ConnectionAborted);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new HubException(ex.Message);
+        }
+
+        await Clients.Group(RoomGroup(roomId)).SendAsync("PresetCleared", slot);
+        // A cleared slot may have been the one driving the room, so the released state follows it.
+        await Clients.Group(RoomGroup(roomId)).SendAsync("PresetActivated", state);
+    }
+
     private static PresetDto ToDto(RoomPreset preset) =>
         new(preset.Slot, preset.TempoBpm, preset.Numerator, preset.Denominator);
 

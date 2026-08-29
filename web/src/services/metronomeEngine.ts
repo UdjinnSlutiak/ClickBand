@@ -12,6 +12,21 @@ const MAX_OUTPUT_LATENCY_S = 0.25;
 /** Guard against runaway loops if a payload ever carries a degenerate interval. */
 const MAX_BEATS_PER_PUMP = 128;
 
+/**
+ * Pulse length per accent. The Vibration API exposes duration and nothing else — there is no
+ * intensity control — so the three voices are told apart by how long the buzz lasts.
+ */
+const VIBRATION_MS: Record<AccentLevel, number> = {
+  [Accent.Strong]: 55,
+  [Accent.Medium]: 30,
+  [Accent.Weak]: 14
+};
+/** Never let a pulse run into the next beat, however fast the grid is. */
+const MAX_VIBRATION_DUTY = 0.4;
+
+const canVibrate = () =>
+  typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+
 const getAudioContextCtor = () => {
   if (typeof window === 'undefined') {
     return null;
@@ -39,6 +54,7 @@ export class MetronomeEngine {
   private audioContext: AudioContext | null = null;
   private accentPattern: AccentLevel[] = accentPatternFor(4);
   private audioEnabled = false;
+  private vibrationEnabled = false;
   private anchorServerMs = 0;
   private anchorAudioTime = 0;
 
@@ -80,6 +96,28 @@ export class MetronomeEngine {
     this.audioEnabled = false;
   }
 
+  /**
+   * Buzzing needs no permission, but it does need sticky user activation, so this is only ever
+   * called straight off the press that turns it on.
+   */
+  enableVibration(): boolean {
+    if (!canVibrate()) {
+      this.vibrationEnabled = false;
+      return false;
+    }
+    this.vibrationEnabled = true;
+    return true;
+  }
+
+  isVibrationEnabled(): boolean {
+    return this.vibrationEnabled;
+  }
+
+  disableVibration(): void {
+    this.vibrationEnabled = false;
+    this.cancelVibration();
+  }
+
   start(syncPayload: MetronomeSyncPayload, clockOffsetMs: number): void {
     this.stop();
     this.payload = syncPayload;
@@ -106,6 +144,7 @@ export class MetronomeEngine {
       window.clearTimeout(timer);
     }
     this.uiTimers.clear();
+    this.cancelVibration();
     this.nextBeatIndex = 0;
     this.payload = null;
   }
@@ -141,6 +180,7 @@ export class MetronomeEngine {
     const ctx = this.audioContext;
     this.audioContext = null;
     this.audioEnabled = false;
+    this.vibrationEnabled = false;
     void ctx?.close().catch(() => undefined);
   }
 
@@ -190,11 +230,38 @@ export class MetronomeEngine {
     const uiDelay = Math.max(0, beatServerMs - this.serverNow());
     const timer = window.setTimeout(() => {
       this.uiTimers.delete(timer);
+      // Vibration can only be asked for at the moment it should happen, so unlike the click it
+      // rides the UI clock rather than being queued ahead on the audio one.
+      this.pulse(accent);
       for (const listener of this.listeners) {
         listener(beatWithinMeasure);
       }
     }, uiDelay);
     this.uiTimers.add(timer);
+  }
+
+  private pulse(accent: AccentLevel): void {
+    if (!this.vibrationEnabled || !canVibrate()) {
+      return;
+    }
+    const ceiling = this.beatIntervalMs * MAX_VIBRATION_DUTY;
+    const duration = Math.max(1, Math.round(Math.min(VIBRATION_MS[accent], ceiling)));
+    try {
+      navigator.vibrate(duration);
+    } catch {
+      // A device that refuses mid-session is not worth tearing the metronome down over.
+    }
+  }
+
+  private cancelVibration(): void {
+    if (!canVibrate()) {
+      return;
+    }
+    try {
+      navigator.vibrate(0);
+    } catch {
+      // Nothing to undo.
+    }
   }
 
   private outputLatencySeconds(ctx: AudioContext): number {

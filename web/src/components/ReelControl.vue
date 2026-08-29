@@ -1,5 +1,5 @@
 <template>
-  <div class="reel" :class="[`reel--${size}`, { 'reel--disabled': disabled }]">
+  <div class="reel" :class="[`reel--${size}`, { 'reel--disabled': disabled, 'reel--spinning': dragging }]">
     <!-- Manual entry: click the aperture to type or paste a value. -->
     <input
       v-if="typing"
@@ -117,18 +117,25 @@ const windowEl = ref<HTMLElement | null>(null);
 
 const activeIndex = computed(() => clampIndex(Math.round(position.value)));
 
+/** First slot kept in the DOM; cells are laid out relative to it, not to slot 0. */
+const renderFrom = computed(() => Math.max(0, activeIndex.value - RENDER_RADIUS));
+
 const visibleCells = computed(() => {
-  const centre = activeIndex.value;
-  const from = Math.max(0, centre - RENDER_RADIUS);
-  const to = Math.min(props.values.length - 1, centre + RENDER_RADIUS);
+  const to = Math.min(props.values.length - 1, activeIndex.value + RENDER_RADIUS);
   const cells = [];
-  for (let index = from; index <= to; index += 1) {
+  for (let index = renderFrom.value; index <= to; index += 1) {
     cells.push({ index, value: props.values[index] });
   }
   return cells;
 });
 
+/* The strip's own box hugs the cells it actually renders. A box of zero size whose
+   children sit thousands of pixels away is what makes mobile WebKit drop the whole
+   drum mid-spin. `left` carries the whole-slot offset, so `transform` stays a pure
+   function of `position` and keeps animating as the render window slides along. */
 const stripStyle = computed(() => ({
+  left: `calc(50% + ${renderFrom.value * itemWidth.value}px)`,
+  width: `${visibleCells.value.length * itemWidth.value}px`,
   transform: `translateX(${-(position.value * itemWidth.value + itemWidth.value / 2)}px)`,
   transition: dragging.value ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
 }));
@@ -136,7 +143,7 @@ const stripStyle = computed(() => ({
 function cellStyle(index: number) {
   const distance = Math.abs(index - position.value);
   return {
-    left: `${index * itemWidth.value}px`,
+    left: `${(index - renderFrom.value) * itemWidth.value}px`,
     width: `${itemWidth.value}px`,
     // Digits recede into the drum as they leave the aperture.
     opacity: String(Math.max(0.12, 1 - distance * 0.42)),
@@ -377,7 +384,6 @@ onBeforeUnmount(() => {
   top: 0;
   left: 50%;
   height: 100%;
-  will-change: transform;
 }
 
 .reel__cell {
@@ -392,6 +398,13 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
   user-select: none;
   transition: opacity 180ms ease, color 180ms ease;
+}
+
+/* While the drum is being turned by hand, JS restyles every cell each frame;
+   leaving the fades on restarts eleven transitions per pointermove, which is
+   enough to blank the drum on mobile WebKit. */
+.reel--spinning .reel__cell {
+  transition: none;
 }
 
 .reel--sm .reel__cell {

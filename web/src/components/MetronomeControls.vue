@@ -38,7 +38,7 @@
           <p class="eyebrow">{{ t('metronome.tempoLabel') }}</p>
           <ReelControl
             v-model="bpmModel"
-            :values="tempoValues"
+            :values="TEMPO_VALUES"
             :aria-label="t('metronome.tempoLabel')"
             :unit="t('metronome.bpmLabel')"
             :disabled="isBusy"
@@ -71,7 +71,7 @@
           class="readouts__apply"
           tone="primary"
           tip-end
-          :label="t('metronome.applyChanges')"
+          :label="approveLabel"
           :disabled="isBusy || !canApply"
           @press="handleApprove"
         >
@@ -89,14 +89,26 @@
       </div>
 
       <footer class="console__footer">
-      <KnobButton
-        tip-start
-        :inactive="!audioReady"
-        :label="audioReady ? t('metronome.soundEnabled') : t('metronome.enableSound')"
-        @press="$emit('toggle-audio', !audioReady)"
-      >
-        <Icon :icon="audioReady ? 'mdi:volume-high' : 'mdi:volume-off'" height="20" />
-      </KnobButton>
+      <!-- How the beat reaches you: through the speaker, through the case, or both. -->
+      <div class="output-actions">
+        <KnobButton
+          tip-start
+          :inactive="!audioReady"
+          :label="audioReady ? t('metronome.soundEnabled') : t('metronome.enableSound')"
+          @press="$emit('toggle-audio', !audioReady)"
+        >
+          <Icon :icon="audioReady ? 'mdi:volume-high' : 'mdi:volume-off'" height="20" />
+        </KnobButton>
+
+        <KnobButton
+          tip-start
+          :inactive="!vibrationReady"
+          :label="vibrationReady ? t('metronome.vibrationEnabled') : t('metronome.enableVibration')"
+          @press="$emit('toggle-vibration', !vibrationReady)"
+        >
+          <Icon :icon="vibrationReady ? 'mdi:vibrate' : 'mdi:vibrate-off'" height="20" />
+        </KnobButton>
+      </div>
 
       <div class="secondary-actions">
         <KnobButton :label="t('metronome.shareRoom')" @press="$emit('share')">
@@ -127,6 +139,8 @@
     :engaged-index="activePresetSlot"
     :spin-signals="spinSignals"
     @select="handlePresetPress"
+    @edit="beginPresetEdit"
+    @clear="handlePresetClear"
   />
 </template>
 
@@ -140,6 +154,7 @@ import KnobButton from './KnobButton.vue';
 import PresetBank from './PresetBank.vue';
 import { accentPatternFor, parseSignature } from '@/services/meter';
 import { useLocalization } from '@/localization';
+import { DENOMINATORS, NUMERATORS, TEMPO_VALUES } from '@/constants/meter';
 
 const props = defineProps<{
   roomState: RoomState | null;
@@ -150,6 +165,8 @@ const props = defineProps<{
   isBusy: boolean;
   currentBeat?: number | null;
   audioReady: boolean;
+  /** Whether the beat is being buzzed out as well as clicked. */
+  vibrationReady: boolean;
   /** Icon of the instrument currently chosen — the swap button shows what you are. */
   instrumentIcon?: string;
   /** Room-scoped presets from the server, in no particular order. */
@@ -161,22 +178,15 @@ const emit = defineEmits<{
   stop: [];
   'tempo-change': [number];
   'toggle-audio': [boolean];
+  'toggle-vibration': [boolean];
   share: [];
   'change-instrument': [];
   leave: [];
   'time-signature-change': [string];
   'save-preset': [Preset];
+  'clear-preset': [number];
   'activate-preset': [number | null];
 }>();
-
-const TEMPO_MIN = 40;
-const TEMPO_MAX = 240;
-const TEMPO_STEP = 1;
-
-/** Beats per bar, and the note value that gets the beat. */
-const NUMERATORS = Array.from({ length: 12 }, (_, i) => i + 1);
-const DENOMINATORS = [1, 2, 4, 8, 16];
-const tempoValues = Array.from({ length: TEMPO_MAX - TEMPO_MIN + 1 }, (_, i) => TEMPO_MIN + i);
 
 const bpmModel = ref(props.roomState?.tempoBpm ?? 120);
 const numeratorModel = ref(parseSignature(props.roomState?.timeSignature)[0]);
@@ -230,6 +240,13 @@ let armStash: Preset | null = null;
 
 const canApply = computed(() => armedIndex.value !== null || hasPendingChanges.value);
 
+/** While a slot is armed the knob stores into it rather than sending to the room. */
+const approveLabel = computed(() =>
+  armedIndex.value === null
+    ? t('metronome.applyChanges')
+    : t('presets.storeInto', { index: armedIndex.value + 1 })
+);
+
 function currentValues(slot: number): Preset {
   return {
     slot,
@@ -250,30 +267,52 @@ function spinSlot(index: number) {
   spinSignals.value[index] += 1;
 }
 
-function handlePresetPress(index: number) {
-  const preset = presetSlots.value[index];
+/** Puts whatever was on the reels back and leaves nothing armed. */
+function cancelEdit() {
+  if (armStash) stageValues(armStash);
+  armStash = null;
+  armedIndex.value = null;
+}
 
-  if (!preset) {
-    // Empty slot: arm it, or cancel if it was already armed.
-    if (armedIndex.value === index) {
-      if (armStash) stageValues(armStash);
-      armStash = null;
-      armedIndex.value = null;
-      return;
-    }
-    if (armedIndex.value !== null && armStash) {
-      stageValues(armStash);
-    }
-    armStash = currentValues(index);
-    armedIndex.value = index;
+/**
+ * Hands a slot to the reels and lights the approve knob: nothing is stored until
+ * approve is pressed. A filled slot loads its values so you tune from what is in
+ * it; an empty one leaves the reels alone for you to dial in.
+ */
+function beginPresetEdit(index: number) {
+  if (armedIndex.value === index) return;
+  if (armedIndex.value !== null) cancelEdit();
+
+  armStash = currentValues(index);
+  armedIndex.value = index;
+
+  const preset = presetSlots.value[index];
+  if (preset) stageValues(preset);
+}
+
+function handlePresetClear(index: number) {
+  if (armedIndex.value === index) cancelEdit();
+  emit('clear-preset', index);
+  spinSlot(index);
+}
+
+function handlePresetPress(index: number) {
+  // Pressing the slot you are editing backs out of the edit.
+  if (armedIndex.value === index) {
+    cancelEdit();
     return;
   }
 
-  // A filled slot cancels any pending assignment first.
-  if (armedIndex.value !== null) {
-    if (armStash) stageValues(armStash);
-    armStash = null;
-    armedIndex.value = null;
+  // Any press elsewhere drops a pending edit first.
+  if (armedIndex.value !== null) cancelEdit();
+
+  const preset = presetSlots.value[index];
+
+  if (!preset) {
+    // An empty slot has nothing to engage, so a press hands it to the reels instead.
+    // It stays empty until approve is pressed.
+    beginPresetEdit(index);
+    return;
   }
 
   // Engaging and releasing are room-wide, so the server decides and tells everyone.
@@ -292,7 +331,8 @@ function storeArmedPreset() {
   if (index === null) return;
   emit('save-preset', currentValues(index));
   spinSlot(index);
-  if (armStash) stageValues(armStash);
+  // What you just stored stays on the reels — snapping back to the pre-arm values
+  // silently rewinds the next preset you go to set.
   armStash = null;
   armedIndex.value = null;
 }
@@ -522,6 +562,7 @@ function formatRoomId(id?: string | null): string {
   border-top: 1px solid var(--panel-border-soft);
 }
 
+.output-actions,
 .secondary-actions {
   display: flex;
   gap: var(--sp-4);

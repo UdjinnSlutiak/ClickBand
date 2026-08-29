@@ -9,9 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@iconify/vue": "^4.1.1",
     "@microsoft/signalr": "^8.0.3",
     "axios": "^1.7.7",
-    "@iconify/vue": "^4.1.1",
     "date-fns": "^4.1.0",
     "nanoid": "^5.0.7",
     "vue": "^3.5.11"

@@ -22,6 +22,7 @@ public interface IRoomService
     Task RemoveParticipantAsync(string roomId, string clientId, CancellationToken cancellationToken);
     Task RecordClientOffsetAsync(string roomId, string clientId, double offsetMs, CancellationToken cancellationToken);
     Task<RoomPreset> SetPresetAsync(string roomId, int slot, int tempoBpm, int numerator, int denominator, CancellationToken cancellationToken);
+    Task<RoomState> ClearPresetAsync(string roomId, int slot, CancellationToken cancellationToken);
     Task<RoomState> ActivatePresetAsync(string roomId, int? slot, CancellationToken cancellationToken);
 }
 
@@ -211,6 +212,31 @@ public sealed class RoomService : IRoomService
         await _repository.SavePresetAsync(room.RoomId, preset, _roomOptions.Ttl, cancellationToken);
         _logger.LogInformation("Preset {Slot} stored for room {RoomId}", slot, roomId);
         return preset;
+    }
+
+    /// <summary>
+    /// Empties a preset slot. A slot that was driving the room is released as it goes, so the
+    /// room never points at a preset that no longer exists.
+    /// </summary>
+    public async Task<RoomState> ClearPresetAsync(string roomId, int slot, CancellationToken cancellationToken)
+    {
+        var room = await _repository.GetRoomAsync(roomId, cancellationToken)
+                   ?? throw new InvalidOperationException("Room not found");
+
+        if (slot < 0 || slot >= _roomOptions.PresetSlots)
+        {
+            throw new InvalidOperationException("Preset slot is out of range.");
+        }
+
+        await _repository.DeletePresetAsync(room.RoomId, slot, cancellationToken);
+        _logger.LogInformation("Preset {Slot} cleared for room {RoomId}", slot, roomId);
+
+        if (room.ActivePresetSlot != slot)
+        {
+            return room;
+        }
+
+        return await UpdateRoomAsync(roomId, state => state with { ActivePresetSlot = null }, cancellationToken);
     }
 
     /// <summary>

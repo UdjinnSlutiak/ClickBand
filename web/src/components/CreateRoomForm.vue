@@ -9,19 +9,39 @@
 
     <form class="form-grid" @submit.prevent="emitSubmit">
       <div class="field-row">
-        <label>
-          <span class="eyebrow">{{ t('createRoom.tempoLabel') }}</span>
-          <input v-model.number="tempo" type="number" min="40" max="240" required />
-        </label>
+        <div class="dial riveted">
+          <p class="eyebrow">{{ t('createRoom.tempoLabel') }}</p>
+          <ReelControl
+            v-model="tempo"
+            :values="TEMPO_VALUES"
+            :aria-label="t('createRoom.tempoLabel')"
+            :unit="t('metronome.bpmLabel')"
+            :disabled="loading"
+            editable
+          />
+        </div>
 
-        <label>
-          <span class="eyebrow">{{ t('createRoom.timeSignatureLabel') }}</span>
-          <select v-model="timeSignature">
-            <option v-for="signature in timeSignatures" :key="signature" :value="signature">
-              {{ signature }}
-            </option>
-          </select>
-        </label>
+        <div class="dial riveted">
+          <p class="eyebrow">{{ t('createRoom.timeSignatureLabel') }}</p>
+          <!-- The two reels read as one fraction, split by a brass rule. -->
+          <div class="signature">
+            <ReelControl
+              v-model="numerator"
+              :values="NUMERATORS"
+              :aria-label="t('metronome.beatsPerBar')"
+              :disabled="loading"
+              size="sm"
+            />
+            <span class="signature__bar" aria-hidden="true" />
+            <ReelControl
+              v-model="denominator"
+              :values="DENOMINATORS"
+              :aria-label="t('metronome.beatUnit')"
+              :disabled="loading"
+              size="sm"
+            />
+          </div>
+        </div>
       </div>
 
       <button type="submit" :disabled="loading">{{ t('createRoom.submit') }}</button>
@@ -31,9 +51,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import ReelControl from './ReelControl.vue';
 import { useLocalization } from '@/localization';
-import { TIME_SIGNATURES } from '@/constants/timeSignatures';
+import { DENOMINATORS, NUMERATORS, TEMPO_VALUES } from '@/constants/meter';
 
 defineProps<{
   loading: boolean;
@@ -44,8 +65,9 @@ const emit = defineEmits<{
 }>();
 
 const tempo = ref(120);
-const timeSignature = ref(TIME_SIGNATURES[0]);
-const timeSignatures = TIME_SIGNATURES;
+const numerator = ref(4);
+const denominator = ref(4);
+const timeSignature = computed(() => `${numerator.value}/${denominator.value}`);
 const { t } = useLocalization();
 
 function emitSubmit() {
@@ -83,16 +105,35 @@ function emitSubmit() {
 /* Two short fields belong side by side, not stacked full-bleed. */
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.4fr 1fr;
   gap: var(--sp-3);
+  align-items: start; /* stops the short card stretching into a void */
 }
 
-label {
+/* Same housing the in-room reels sit in, so the two screens read as one machine. */
+.dial {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  color: var(--text-primary);
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--r-plate);
+  background: var(--surface-glow);
+  border: 1px solid var(--surface-button-border-muted);
+  box-shadow: inset 0 1px 0 rgba(247, 227, 176, 0.08);
   min-width: 0;
+}
+
+.signature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.signature__bar {
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent) 15%, var(--accent) 85%, transparent);
+  opacity: 0.75;
 }
 
 @media (max-width: 520px) {
