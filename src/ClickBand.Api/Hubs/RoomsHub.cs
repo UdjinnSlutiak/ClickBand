@@ -13,6 +13,13 @@ public sealed class RoomsHub : Hub
 {
     private static readonly ConcurrentDictionary<string, (string RoomId, string ClientId)> Connections = new();
 
+    /// <summary>
+    /// Who is streaming audio into each room, at most one at a time. This is deliberately
+    /// in-process rather than in Redis: it is only meaningful while the connection is alive,
+    /// and it dies with the server that holds the connection anyway.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, (string ConnectionId, string ClientId)> Broadcasters = new();
+
     private readonly IRoomService _roomService;
     private readonly ISyncPayloadFactory _syncPayloadFactory;
     private readonly SynchronizationOptions _syncOptions;
@@ -37,6 +44,7 @@ public sealed class RoomsHub : Hub
     {
         if (Connections.TryRemove(Context.ConnectionId, out var info))
         {
+            await ReleaseBroadcastAsync(info.RoomId);
             await _roomService.RemoveParticipantAsync(info.RoomId, info.ClientId, Context.ConnectionAborted);
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, RoomGroup(info.RoomId));
             await Clients.Group(RoomGroup(info.RoomId))
@@ -77,7 +85,8 @@ public sealed class RoomsHub : Hub
             room = room.State,
             participants = room.Participants,
             presets = room.Presets.Select(ToDto),
-            inviteUrl = _linkBuilder.BuildRoomUrl(room.State.RoomId)
+            inviteUrl = _linkBuilder.BuildRoomUrl(room.State.RoomId),
+            broadcasterClientId = Broadcasters.TryGetValue(roomId, out var live) ? live.ClientId : null
         });
 
         await Clients.OthersInGroup(RoomGroup(roomId))
@@ -96,6 +105,7 @@ public sealed class RoomsHub : Hub
     {
         if (Connections.TryRemove(Context.ConnectionId, out var info))
         {
+            await ReleaseBroadcastAsync(info.RoomId);
             await _roomService.RemoveParticipantAsync(info.RoomId, info.ClientId, Context.ConnectionAborted);
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, RoomGroup(info.RoomId));
 
@@ -279,6 +289,98 @@ public sealed class RoomsHub : Hub
         {
             _logger.LogDebug(ex, "Failed to persist clock offset for client {ClientId}", clientId);
         }
+    }
+
+    /* --- Audio broadcast -------------------------------------------------------
+       The media itself never touches the server: this is WebRTC signalling only, so a
+       listener's audio path is one direct hop from the machine holding the mixer. The hub
+       relays offers, answers and ICE candidates, addressed by connection id, and refuses to
+       carry anything between two connections that are not in the same room.
+       ---------------------------------------------------------------------------- */
+
+    /// <summary>Claims the room's single broadcast slot for the calling connection.</summary>
+    public async Task StartBroadcast(string roomId)
+    {
+        var info = RequireMembership(roomId);
+
+        var claimed = Broadcasters.GetOrAdd(roomId, (Context.ConnectionId, info.ClientId));
+        if (claimed.ConnectionId != Context.ConnectionId)
+        {
+            throw new HubException("Someone else is already streaming into this room.");
+        }
+
+        await Clients.Group(RoomGroup(roomId)).SendAsync("BroadcastStarted", info.ClientId);
+        _logger.LogInformation("Client {ClientId} started broadcasting into room {RoomId}", info.ClientId, roomId);
+    }
+
+    public async Task StopBroadcast(string roomId)
+    {
+        RequireMembership(roomId);
+        await ReleaseBroadcastAsync(roomId);
+    }
+
+    /// <summary>
+    /// Asks the broadcaster to open a peer connection to the caller. Listeners pull rather than
+    /// the broadcaster pushing, so a client that joins late — or reconnects — gets a stream
+    /// without the broadcaster having to track the roster.
+    /// </summary>
+    public async Task RequestBroadcastStream(string roomId)
+    {
+        RequireMembership(roomId);
+
+        if (!Broadcasters.TryGetValue(roomId, out var broadcaster))
+        {
+            throw new HubException("Nobody is streaming into this room.");
+        }
+        if (broadcaster.ConnectionId == Context.ConnectionId)
+        {
+            return;
+        }
+
+        await Clients.Client(broadcaster.ConnectionId)
+            .SendAsync("ListenerWaiting", Context.ConnectionId);
+    }
+
+    /// <summary>Relays one opaque SDP or ICE payload to a peer in the same room.</summary>
+    public async Task SendSignal(string roomId, string targetConnectionId, string payload)
+    {
+        var info = RequireMembership(roomId);
+
+        if (!Connections.TryGetValue(targetConnectionId, out var target) || target.RoomId != info.RoomId)
+        {
+            throw new HubException("Signal target is not in this room.");
+        }
+
+        await Clients.Client(targetConnectionId)
+            .SendAsync("Signal", Context.ConnectionId, payload);
+    }
+
+    private (string RoomId, string ClientId) RequireMembership(string roomId)
+    {
+        if (!Connections.TryGetValue(Context.ConnectionId, out var info) || info.RoomId != roomId)
+        {
+            throw new HubException("Join the room first.");
+        }
+        return info;
+    }
+
+    /// <summary>Drops the caller's broadcast, if it holds one, and tells the room.</summary>
+    private async Task ReleaseBroadcastAsync(string roomId)
+    {
+        if (!Broadcasters.TryGetValue(roomId, out var broadcaster) ||
+            broadcaster.ConnectionId != Context.ConnectionId)
+        {
+            return;
+        }
+
+        // Compare-and-remove, so a reclaim that raced us is not thrown away.
+        if (!Broadcasters.TryRemove(new KeyValuePair<string, (string, string)>(roomId, broadcaster)))
+        {
+            return;
+        }
+
+        await Clients.Group(RoomGroup(roomId)).SendAsync("BroadcastStopped", broadcaster.ClientId);
+        _logger.LogInformation("Broadcast into room {RoomId} ended", roomId);
     }
 
     private static string RoomGroup(string roomId) => $"room:{roomId}";

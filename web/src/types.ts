@@ -25,6 +25,8 @@ export interface RoomSnapshot {
   participants: Participant[];
   presets: Preset[];
   inviteUrl: string;
+  /** Who is already streaming audio into the room, if anyone. */
+  broadcasterClientId?: string | null;
 }
 
 export interface RoomResponsePayload {

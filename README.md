@@ -43,6 +43,14 @@ Settings are sourced from `appsettings*.json` + environment variables (preferred
   * Live participant list with relative timestamps.
   * Connection state badge (idle/connecting/connected/reconnecting/disconnected).
   * Local metronome engine aligns playback to server schedule within a few ms.
+  * Two site modes on one bench, chosen with the mode drum in the masthead. Both stay mounted, so
+    switching to the tuner never leaves the room, drops the clock sync or stops the metronome.
+  * Instrument tuner (`services/tuner.ts`): microphone pitch detection by the McLeod Pitch Method
+    over a decimated signal, then a full-rate refinement pass on the winning lag — accurate to
+    well under a cent from a 5-string bass low B up to a mandolin top E. Automatic string
+    detection, a manual string lock, chromatic mode, a reference-tone pitch pipe and A4
+    calibration from 415–466 Hz, across guitar (6/7/12-string), bass (4/5/6), ukulele, mandolin,
+    banjo and the bowed strings, with the usual alternate tunings for each.
 * **Environment variables** (`env.web.sample`): `VITE_API_BASE_URL`, `VITE_SIGNALR_HUB_URL`.
 
 To run locally:

@@ -195,6 +195,17 @@
   --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 12%, #ff7f3f 42%, #b63806 100%);
   --lamp-bloom: rgba(244, 67, 42, 0.6);
   --lamp-bloom-accent: rgba(255, 127, 63, 0.68);
+
+  /* Tuner dial: a lacquered meter face with a brass bezel and a red hairline. */
+  --tuner-face-hi: #241d13;
+  --tuner-face-lo: #0b0905;
+  --tuner-bezel: var(--m-brass-700);
+  --tuner-tick: rgba(242, 228, 198, 0.55);
+  --tuner-needle: #d0523a;
+  --tuner-needle-true: #7fc0a9;
+  --tuner-band: rgba(88, 145, 127, 0.35);
+  --tuner-band-true: rgba(127, 192, 169, 0.85);
+  --tuner-pip: #2a2116;
 }
 
 /* --- Light theme: "Blueprint & Parchment" -------------------------------- */
@@ -332,6 +343,16 @@
   --lamp-glass-accent: radial-gradient(circle closest-side at 50% 50%, #ffffff 0 12%, #ff8a4d 42%, #c04409 100%);
   --lamp-bloom: rgba(244, 67, 42, 0.5);
   --lamp-bloom-accent: rgba(255, 127, 63, 0.55);
+
+  --tuner-face-hi: #fdf8ea;
+  --tuner-face-lo: #e2d4b4;
+  --tuner-bezel: #a8813a;
+  --tuner-tick: rgba(70, 52, 26, 0.6);
+  --tuner-needle: #a83b26;
+  --tuner-needle-true: #2f6b59;
+  --tuner-band: rgba(47, 107, 89, 0.28);
+  --tuner-band-true: rgba(47, 107, 89, 0.75);
+  --tuner-pip: #cbbb99;
 }
 
 /* --- Base ---------------------------------------------------------------- */

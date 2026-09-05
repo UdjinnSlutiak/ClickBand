@@ -27,6 +27,7 @@
       :aria-valuemin="values[0]"
       :aria-valuemax="values[values.length - 1]"
       :aria-valuenow="modelValue"
+      :aria-valuetext="labels ? labels[activeIndex] : undefined"
       :aria-disabled="disabled"
       @pointerdown="onPointerDown"
       @wheel.prevent="onWheel"
@@ -42,7 +43,7 @@
           :class="{ 'reel__cell--active': cell.index === activeIndex }"
           :style="cellStyle(cell.index)"
         >
-          {{ cell.value }}
+          {{ cell.label }}
         </span>
       </div>
 
@@ -68,10 +69,13 @@ const props = withDefaults(
     editable?: boolean;
     /** Unit engraved on the drum, fixed just right of the live slot. */
     unit?: string;
+    /** What each slot reads, when the drum carries names rather than numbers.
+        The values stay numeric — they are the slot indices the caller works in. */
+    labels?: string[];
     /** Display only: the drum still rolls to new values, but cannot be turned by hand. */
     readonly?: boolean;
     disabled?: boolean;
-    size?: 'lg' | 'sm' | 'xs';
+    size?: 'lg' | 'sm' | 'xs' | 'label';
   }>(),
   { editable: false, disabled: false, readonly: false, size: 'lg', unit: undefined }
 );
@@ -83,7 +87,7 @@ const emit = defineEmits<{
 }>();
 
 /** Slot width in px; must match the CSS below. */
-const ITEM_WIDTH = { lg: 74, sm: 58, xs: 40 } as const;
+const ITEM_WIDTH = { lg: 74, sm: 58, xs: 40, label: 170 } as const;
 /** Cells rendered either side of centre; the rest never reach the DOM. */
 const RENDER_RADIUS = 5;
 const DRAG_SLOP_PX = 4;
@@ -124,7 +128,11 @@ const visibleCells = computed(() => {
   const to = Math.min(props.values.length - 1, activeIndex.value + RENDER_RADIUS);
   const cells = [];
   for (let index = renderFrom.value; index <= to; index += 1) {
-    cells.push({ index, value: props.values[index] });
+    cells.push({
+      index,
+      value: props.values[index],
+      label: props.labels?.[index] ?? String(props.values[index])
+    });
   }
   return cells;
 });
@@ -337,6 +345,11 @@ onBeforeUnmount(() => {
   height: 36px;
 }
 
+/* Named slots: a stamped brass plate rather than a counter drum. */
+.reel--label .reel__window {
+  height: 42px;
+}
+
 .reel__window:active {
   cursor: grabbing;
 }
@@ -413,6 +426,21 @@ onBeforeUnmount(() => {
 
 .reel--xs .reel__cell {
   font-size: 0.95rem;
+}
+
+.reel--label .reel__cell {
+  display: block;
+  padding: 0 0.7rem;
+  line-height: 42px;
+  text-align: center;
+  font-family: var(--font-stamp);
+  font-weight: 400;
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .reel__cell--active {

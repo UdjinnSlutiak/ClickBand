@@ -108,6 +108,27 @@
         >
           <Icon :icon="vibrationReady ? 'mdi:vibrate' : 'mdi:vibrate-off'" height="20" />
         </KnobButton>
+
+        <!-- Streams this machine's input to the room; only one source at a time. -->
+        <KnobButton
+          tip-start
+          tone="danger"
+          :inactive="!isBroadcasting"
+          :disabled="otherBroadcasting"
+          :label="broadcastLabel"
+          @press="$emit('toggle-broadcast', !isBroadcasting)"
+        >
+          <Icon :icon="isBroadcasting ? 'mdi:broadcast' : 'mdi:microphone-plus'" height="20" />
+        </KnobButton>
+
+        <p v-if="otherBroadcasting || streamLatencyMs !== null" class="stream-state">
+          <span v-if="otherBroadcasting">
+            {{ broadcasterName ? t('stream.from', { name: broadcasterName }) : t('stream.busyUnknown') }}
+          </span>
+          <span v-if="streamLatencyMs !== null" class="stream-state__latency">
+            {{ t('stream.latency', { ms: streamLatencyMs }) }}
+          </span>
+        </p>
       </div>
 
       <div class="secondary-actions">
@@ -167,6 +188,14 @@ const props = defineProps<{
   audioReady: boolean;
   /** Whether the beat is being buzzed out as well as clicked. */
   vibrationReady: boolean;
+  /** This device is the one streaming its input into the room. */
+  isBroadcasting: boolean;
+  /** Somebody else holds the room's broadcast slot, so this device cannot claim it. */
+  otherBroadcasting: boolean;
+  /** Their display name, when the roster knows it. */
+  broadcasterName?: string | null;
+  /** Measured delay on the incoming feed, once there is one to measure. */
+  streamLatencyMs?: number | null;
   /** Icon of the instrument currently chosen — the swap button shows what you are. */
   instrumentIcon?: string;
   /** Room-scoped presets from the server, in no particular order. */
@@ -179,6 +208,7 @@ const emit = defineEmits<{
   'tempo-change': [number];
   'toggle-audio': [boolean];
   'toggle-vibration': [boolean];
+  'toggle-broadcast': [boolean];
   share: [];
   'change-instrument': [];
   leave: [];
@@ -344,6 +374,16 @@ function handleApprove() {
   }
   applyChanges();
 }
+
+const broadcastLabel = computed(() => {
+  if (!props.otherBroadcasting) {
+    return props.isBroadcasting ? t('stream.stop') : t('stream.start');
+  }
+  // Say why the knob is dead, named if we can, anonymously if the roster has not caught up.
+  return props.broadcasterName
+    ? t('stream.busy', { name: props.broadcasterName })
+    : t('stream.busyUnknown');
+});
 
 const isRunning = computed(() => props.roomState?.status === 1);
 const instrumentIcon = computed(() => props.instrumentIcon || 'mdi:music-note');
@@ -562,9 +602,25 @@ function formatRoomId(id?: string | null): string {
   border-top: 1px solid var(--panel-border-soft);
 }
 
+.stream-state {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-stamp);
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.stream-state__latency {
+  color: var(--accent);
+}
+
 .output-actions,
 .secondary-actions {
   display: flex;
+  align-items: center;
   gap: var(--sp-4);
 }
 

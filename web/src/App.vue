@@ -9,7 +9,16 @@
         <span class="brand__mark" aria-hidden="true"></span>
         <span class="brand__text">
           <span class="brand__name">ClickBand</span>
-          <span class="brand__tag">{{ t('app.tagline') }}</span>
+          <!-- The mode drum. Turning it slides the whole bench aside and brings
+               the other half of the workshop in from the side it turned towards. -->
+          <ReelControl
+            v-model="modeIndex"
+            class="brand__mode"
+            size="label"
+            :values="MODE_VALUES"
+            :labels="modeLabels"
+            :aria-label="t('mode.label')"
+          />
         </span>
       </div>
       <div class="masthead__switches">
@@ -30,56 +39,93 @@
         </KnobButton>
       </div>
     </header>
-    <section v-if="!isConnected" class="grid">
-      <CreateRoomForm :loading="isCreatingRoom" @submit="handleCreateRoom" />
+    <!-- Both site modes are mounted at once and only ever moved. Nothing here unmounts
+         when the drum turns, so the room stays joined, the clock stays synchronised and
+         the metronome keeps clicking the whole time you are over in the tuner. -->
+    <div class="stage">
+      <section
+        class="stage__pane"
+        :class="paneClass(MODE_METRONOME)"
+        :inert="modeIndex !== MODE_METRONOME"
+        :aria-hidden="modeIndex !== MODE_METRONOME"
+      >
+        <section v-if="!isConnected" class="grid">
+          <CreateRoomForm :loading="isCreatingRoom" @submit="handleCreateRoom" />
 
-      <section class="panel plate">
-        <header class="panel__header">
-          <p class="eyebrow">{{ t('joinRoom.eyebrow') }}</p>
-          <h2>{{ t('joinRoom.title') }}</h2>
-        </header>
-        <form class="form-grid" @submit.prevent="handleJoinSubmit">
-          <label>
-            <span class="eyebrow">{{ t('joinRoom.roomIdLabel') }}</span>
-            <input v-model="roomIdInput" required :placeholder="t('joinRoom.roomIdPlaceholder')" />
-          </label>
-          <button type="submit" :disabled="joiningRoom">{{ t('joinRoom.submit') }}</button>
-        </form>
-        <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
+          <section class="panel plate">
+            <header class="panel__header">
+              <p class="eyebrow">{{ t('joinRoom.eyebrow') }}</p>
+              <h2>{{ t('joinRoom.title') }}</h2>
+            </header>
+            <form class="form-grid" @submit.prevent="handleJoinSubmit">
+              <label>
+                <span class="eyebrow">{{ t('joinRoom.roomIdLabel') }}</span>
+                <input v-model="roomIdInput" required :placeholder="t('joinRoom.roomIdPlaceholder')" />
+              </label>
+              <button type="submit" :disabled="joiningRoom">{{ t('joinRoom.submit') }}</button>
+            </form>
+            <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
+          </section>
+        </section>
+
+        <!-- Console, preset bank and crew: one chassis, so the room travels as a unit. -->
+        <div v-else class="cabinet">
+          <MetronomeControls
+            :room-state="roomState"
+            :connection-status="connectionStatus"
+            :drift-ms="driftMs"
+            :sync-accuracy-ms="syncAccuracyMs"
+            :max-drift-ms="maxDriftMs"
+            :is-busy="mutationBusy"
+            :current-beat="currentBeat"
+            :audio-ready="audioReady"
+            :vibration-ready="vibrationReady"
+            :is-broadcasting="isBroadcasting"
+            :other-broadcasting="isOtherBroadcasting"
+            :broadcaster-name="broadcasterName"
+            :stream-latency-ms="streamLatencyMs"
+            :instrument-icon="selectedInstrument?.icon"
+            :presets="presets"
+            @start="handleStart"
+            @stop="handleStop"
+            @tempo-change="handleTempoChange"
+            @toggle-audio="handleAudioToggle"
+            @toggle-vibration="handleVibrationToggle"
+            @toggle-broadcast="handleToggleBroadcast"
+            @time-signature-change="handleTimeSignatureChange"
+            @share="handleShareRoom"
+            @change-instrument="handleChangeInstrument"
+            @leave="handleLeaveRoom"
+            @save-preset="handleSavePreset"
+            @clear-preset="handleClearPreset"
+            @activate-preset="handleActivatePreset"
+          />
+          <ParticipantList :participants="participants" />
+        </div>
+
+        <p v-if="audioError" class="subtle-error">{{ audioError }}</p>
+        <p v-if="vibrationError" class="subtle-error">{{ vibrationError }}</p>
+        <p v-if="streamError" class="subtle-error">{{ streamError }}</p>
       </section>
-    </section>
 
-    <section v-else class="grid single">
-      <MetronomeControls
-        :room-state="roomState"
-        :connection-status="connectionStatus"
-        :drift-ms="driftMs"
-        :sync-accuracy-ms="syncAccuracyMs"
-        :max-drift-ms="maxDriftMs"
-        :is-busy="mutationBusy"
-        :current-beat="currentBeat"
-        :audio-ready="audioReady"
-        :vibration-ready="vibrationReady"
-        :instrument-icon="selectedInstrument?.icon"
-        :presets="presets"
-        @start="handleStart"
-        @stop="handleStop"
-        @tempo-change="handleTempoChange"
-        @toggle-audio="handleAudioToggle"
-        @toggle-vibration="handleVibrationToggle"
-        @time-signature-change="handleTimeSignatureChange"
-        @share="handleShareRoom"
-        @change-instrument="handleChangeInstrument"
-        @leave="handleLeaveRoom"
-        @save-preset="handleSavePreset"
-        @clear-preset="handleClearPreset"
-        @activate-preset="handleActivatePreset"
-      />
-    </section>
+      <section
+        class="stage__pane"
+        :class="paneClass(MODE_TUNER)"
+        :inert="modeIndex !== MODE_TUNER"
+        :aria-hidden="modeIndex !== MODE_TUNER"
+      >
+        <TunerPanel :active="modeIndex === MODE_TUNER" :metronome-running="isMetronomeRunning" />
+      </section>
+    </div>
 
-    <ParticipantList v-if="isConnected" :participants="participants" />
-    <p v-if="audioError" class="subtle-error">{{ audioError }}</p>
-    <p v-if="vibrationError" class="subtle-error">{{ vibrationError }}</p>
+    <!-- Where the room's live feed comes out. Never shown; the knob is the control. -->
+    <audio ref="remoteAudio" autoplay playsinline />
+    <AudioInputModal
+      v-if="showInputPicker"
+      :devices="streamInputs"
+      @select="handleInputChosen"
+      @cancel="showInputPicker = false"
+    />
     <InstrumentModal
       v-if="isConnected && showInstrumentModal"
       :instruments="INSTRUMENTS"
@@ -93,14 +139,18 @@ import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection 
 import { Icon } from '@iconify/vue';
 import KnobButton from '@/components/KnobButton.vue';
 import { nanoid } from 'nanoid';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import CreateRoomForm from '@/components/CreateRoomForm.vue';
 import MetronomeControls from '@/components/MetronomeControls.vue';
 import ParticipantList from '@/components/ParticipantList.vue';
 import InstrumentModal from '@/components/InstrumentModal.vue';
+import AudioInputModal from '@/components/AudioInputModal.vue';
+import ReelControl from '@/components/ReelControl.vue';
+import TunerPanel from '@/components/TunerPanel.vue';
 import { createRoom, fetchRoom } from '@/services/apiClient';
 import { resolveHubUrl } from '@/config';
 import { MetronomeEngine } from '@/services/metronomeEngine';
+import { AudioStreamSession } from '@/services/audioStream';
 import { INSTRUMENTS, type InstrumentOption } from '@/constants/instruments';
 import type {
   ClockSyncResponse,
@@ -144,6 +194,22 @@ const nextLocale = computed(() => {
 function cycleLocale() {
   setLocale(nextLocale.value.value);
 }
+
+/* --- Site mode -------------------------------------------------------------
+   Two slots on the drum, in the order they sit on the bench. A pane's position
+   follows from its slot rather than from a remembered direction, so the room
+   always parks on the side the drum was turned away from.
+   ---------------------------------------------------------------------------- */
+const MODE_METRONOME = 0;
+const MODE_TUNER = 1;
+const MODE_VALUES = [MODE_METRONOME, MODE_TUNER];
+const modeIndex = ref(MODE_METRONOME);
+const modeLabels = computed(() => [t('mode.metronome'), t('mode.tuner')]);
+
+function paneClass(index: number): string {
+  if (index === modeIndex.value) return 'stage__pane--active';
+  return index < modeIndex.value ? 'stage__pane--parked-left' : 'stage__pane--parked-right';
+}
 const roomState = ref<RoomState | null>(null);
 const participants = ref<Participant[]>([]);
 /** Room-scoped, stored in Redis and shared by everyone in the room. */
@@ -171,6 +237,45 @@ let resyncTimerId: number | null = null;
 const audioReady = ref(false);
 const audioErrorKey = ref<TranslationKey | null>(null);
 const audioError = computed(() => (audioErrorKey.value ? t(audioErrorKey.value) : null));
+/* --- Room audio ------------------------------------------------------------
+   One participant streams a live input — a mixer feed, typically — straight to the others.
+   The hub carries only signalling; the audio itself is peer-to-peer.
+   ---------------------------------------------------------------------------- */
+const broadcasterClientId = ref<string | null>(null);
+const isBroadcasting = ref(false);
+const streamLatencyMs = ref<number | null>(null);
+const streamErrorKey = ref<TranslationKey | null>(null);
+const streamError = computed(() => (streamErrorKey.value ? t(streamErrorKey.value) : null));
+const remoteAudio = ref<HTMLAudioElement | null>(null);
+const streamInputs = ref<MediaDeviceInfo[]>([]);
+const showInputPicker = ref(false);
+
+/**
+ * Whether the room's one broadcast slot is held by somebody else. This drives the knob's
+ * disabled state on its own: it must not depend on resolving a display name, or a broadcaster
+ * missing from the roster would leave the knob live for everyone.
+ */
+const isOtherBroadcasting = computed(
+  () => !!broadcasterClientId.value && broadcasterClientId.value !== clientId.value
+);
+
+/** Their display name, when the roster knows it. Presentation only. */
+const broadcasterName = computed(() => {
+  if (!isOtherBroadcasting.value) return null;
+  return (
+    participants.value.find((p) => p.clientId === broadcasterClientId.value)?.displayName ?? null
+  );
+});
+
+const audioStream = new AudioStreamSession(
+  (target, payload) => sendSignal(target, payload),
+  {
+    onRemoteStream: (stream) => attachRemoteStream(stream),
+    onLatency: (ms) => (streamLatencyMs.value = ms),
+    onError: (error) => console.error('[clickband] Audio stream error', error)
+  }
+);
+
 const vibrationReady = ref(false);
 const vibrationErrorKey = ref<TranslationKey | null>(null);
 const vibrationError = computed(() =>
@@ -178,6 +283,8 @@ const vibrationError = computed(() =>
 );
 const shareFeedback = ref<string | null>(null);
 const isConnected = computed(() => roomState.value !== null);
+/** The tuner shares the room's microphone-facing air, so it needs to know. */
+const isMetronomeRunning = computed(() => roomState.value?.status === 1);
 const selectedInstrument = ref<InstrumentOption | null>(
   initialRoute.instrumentId
     ? INSTRUMENTS.find((option) => option.id === initialRoute.instrumentId) ?? null
@@ -211,6 +318,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopResyncLoop();
   metronome.dispose();
+  audioStream.dispose();
   connection.value?.stop();
 });
 
@@ -387,6 +495,10 @@ function registerHandlers(hub: HubConnection) {
     presets.value = snapshot.presets ?? [];
     inviteUrl.value = snapshot.inviteUrl;
     connectionStatus.value = 'connected';
+    broadcasterClientId.value = snapshot.broadcasterClientId ?? null;
+    if (broadcasterClientId.value && broadcasterClientId.value !== clientId.value) {
+      void requestBroadcastStream();
+    }
     const self = snapshot.participants.find((p) => p.clientId === clientId.value);
     if (self?.instrumentId) {
       const match = INSTRUMENTS.find((instrument) => instrument.id === self.instrumentId);
@@ -423,6 +535,30 @@ function registerHandlers(hub: HubConnection) {
   hub.on('PresetSaved', (preset: Preset) => {
     presets.value = [...presets.value.filter((p) => p.slot !== preset.slot), preset];
     console.info('[clickband] Preset stored', preset);
+  });
+
+  hub.on('BroadcastStarted', (clientId: string) => {
+    broadcasterClientId.value = clientId;
+    // Everyone but the source pulls the feed; the broadcaster never dials itself.
+    if (!isBroadcasting.value) {
+      void requestBroadcastStream();
+    }
+    console.info('[clickband] Broadcast started by', clientId);
+  });
+
+  hub.on('BroadcastStopped', () => {
+    broadcasterClientId.value = null;
+    audioStream.stopListening();
+    console.info('[clickband] Broadcast stopped');
+  });
+
+  /** Broadcaster side: someone wants the feed, so open a connection to them. */
+  hub.on('ListenerWaiting', (listenerConnectionId: string) => {
+    void audioStream.offerTo(listenerConnectionId);
+  });
+
+  hub.on('Signal', (fromConnectionId: string, payload: string) => {
+    void audioStream.handleSignal(fromConnectionId, payload);
   });
 
   hub.on('PresetCleared', (slot: number) => {
@@ -608,6 +744,11 @@ async function handleLeaveRoom() {
   presets.value = [];
   vibrationReady.value = false;
   vibrationErrorKey.value = null;
+  audioStream.dispose();
+  broadcasterClientId.value = null;
+  isBroadcasting.value = false;
+  streamLatencyMs.value = null;
+  streamErrorKey.value = null;
   currentRoomId.value = null;
   inviteUrl.value = null;
   roomIdInput.value = '';
@@ -656,6 +797,99 @@ async function handleActivatePreset(slot: number | null) {
     await connection.value.invoke('ActivatePreset', currentRoomId.value, slot);
   } catch (error) {
     console.error('[clickband] Failed to activate preset', error);
+  }
+}
+
+/* --- Room audio ------------------------------------------------------------- */
+
+function sendSignal(targetConnectionId: string, payload: string): Promise<void> {
+  if (!currentRoomId.value || !connection.value) {
+    return Promise.resolve();
+  }
+  return connection.value.invoke('SendSignal', currentRoomId.value, targetConnectionId, payload);
+}
+
+async function requestBroadcastStream() {
+  if (!currentRoomId.value || !connection.value) return;
+  try {
+    await connection.value.invoke('RequestBroadcastStream', currentRoomId.value);
+  } catch (error) {
+    console.error('[clickband] Failed to request the room stream', error);
+  }
+}
+
+/** Plays the incoming feed. Autoplay is fine here: reaching this needs a press first. */
+async function attachRemoteStream(stream: MediaStream | null) {
+  await nextTick();
+  const element = remoteAudio.value;
+  if (!element) return;
+
+  element.srcObject = stream;
+  if (!stream) return;
+  try {
+    await element.play();
+  } catch (error) {
+    console.error('[clickband] Could not start stream playback', error);
+    streamErrorKey.value = 'stream.playbackBlocked';
+  }
+}
+
+async function handleToggleBroadcast(enabled: boolean) {
+  if (!currentRoomId.value || !connection.value) return;
+
+  if (!enabled) {
+    audioStream.stopCapture();
+    isBroadcasting.value = false;
+    streamErrorKey.value = null;
+    try {
+      await connection.value.invoke('StopBroadcast', currentRoomId.value);
+    } catch (error) {
+      console.error('[clickband] Failed to stop the broadcast', error);
+    }
+    return;
+  }
+
+  if (!AudioStreamSession.isSupported()) {
+    streamErrorKey.value = 'stream.unsupported';
+    return;
+  }
+
+  // Which input matters more than anything else here: the desk is one entry in this list,
+  // alongside the built-in mic. Streaming the default would almost always be the wrong one.
+  try {
+    streamInputs.value = await AudioStreamSession.listInputs();
+  } catch (error) {
+    console.error('[clickband] Could not enumerate audio inputs', error);
+    streamErrorKey.value = 'stream.captureDenied';
+    return;
+  }
+
+  streamErrorKey.value = null;
+  showInputPicker.value = true;
+}
+
+async function handleInputChosen(deviceId: string) {
+  showInputPicker.value = false;
+  if (!currentRoomId.value || !connection.value) return;
+
+  try {
+    // Capture first: no point claiming the room's slot if the device refuses the input.
+    await audioStream.startCapture(deviceId);
+  } catch (error) {
+    console.error('[clickband] Could not open an audio input', error);
+    streamErrorKey.value = 'stream.captureDenied';
+    return;
+  }
+
+  try {
+    await connection.value.invoke('StartBroadcast', currentRoomId.value);
+    isBroadcasting.value = true;
+    streamErrorKey.value = null;
+    // Anyone already listening dropped when the last broadcast ended, so they re-ask.
+  } catch (error) {
+    audioStream.stopCapture();
+    console.error('[clickband] Failed to start the broadcast', error);
+    streamErrorKey.value = 'stream.slotTaken';
   }
 }
 
@@ -819,12 +1053,69 @@ function resolveInitialRoute(): { roomId: string; instrumentId?: string } {
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
 }
 
-.brand__tag {
-  font-family: var(--font-stamp);
-  font-size: 0.6rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+/* The mode drum sits where the tagline used to, under the maker's name. */
+.brand__mode {
+  width: 170px;
+  margin-top: 3px;
+}
+
+/* --- Stage: the two site modes ------------------------------------------- */
+.stage {
+  position: relative;
+}
+
+.stage__pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  /* Visibility is held back until the slide is over, so the pane leaving stays
+     drawn on its way out and stops being painted once it is gone. */
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms ease,
+    visibility 0s linear 420ms;
+}
+
+.stage__pane--active {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms ease;
+}
+
+/* Parked: taken out of the flow so the bench is only as tall as the mode on it,
+   but still mounted and still holding all of its state. */
+.stage__pane--parked-left,
+.stage__pane--parked-right {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.stage__pane--parked-left {
+  transform: translateX(-32%);
+}
+
+.stage__pane--parked-right {
+  transform: translateX(32%);
+}
+
+/* --- Cabinet: the room's modules in one chassis --------------------------- */
+.cabinet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-3);
+  border-radius: calc(var(--r-plate) + 5px);
+  background: var(--surface-glow);
+  border: 1px solid var(--panel-border-soft);
+  box-shadow: inset 0 1px 0 rgba(247, 227, 176, 0.1), var(--shadow-elevation);
 }
 
 .masthead__switches {
@@ -926,5 +1217,13 @@ function resolveInitialRoute(): { roomId: string; instrumentId?: string } {
     padding: var(--sp-4);
   }
 
+  .cabinet {
+    padding: var(--sp-2);
+    gap: var(--sp-3);
+  }
+
+  .brand__mode {
+    width: 146px;
+  }
 }
 </style>
