@@ -131,6 +131,8 @@ const EN_MESSAGES = {
   'inputModal.cancel': 'Cancel',
   'stream.from': 'Live from {name}',
   'stream.latency': '{ms} ms behind',
+  'stream.pathLocal': 'Local network',
+  'stream.pathRouted': 'Routed',
   'stream.unsupported': 'This browser cannot capture or stream audio.',
   'stream.captureDenied':
     'No audio input was available. Allow microphone access, then choose the mixer or interface as the input device.',
@@ -282,6 +284,8 @@ const TRANSLATIONS: TranslationMap = {
     'inputModal.cancel': 'Скасувати',
     'stream.from': 'Живий звук від {name}',
     'stream.latency': 'затримка {ms} мс',
+    'stream.pathLocal': 'Локальна мережа',
+    'stream.pathRouted': 'Через маршрутизатор',
     'stream.unsupported': 'Цей браузер не вміє захоплювати та транслювати звук.',
     'stream.captureDenied':
       'Аудіовхід недоступний. Дозвольте доступ до мікрофона й оберіть мікшер як вхідний пристрій.',

@@ -84,6 +84,7 @@
             :other-broadcasting="isOtherBroadcasting"
             :broadcaster-name="broadcasterName"
             :stream-latency-ms="streamLatencyMs"
+            :stream-path="streamHealth?.path ?? null"
             :instrument-icon="selectedInstrument?.icon"
             :presets="presets"
             @start="handleStart"
@@ -150,7 +151,7 @@ import TunerPanel from '@/components/TunerPanel.vue';
 import { createRoom, fetchRoom } from '@/services/apiClient';
 import { resolveHubUrl } from '@/config';
 import { MetronomeEngine } from '@/services/metronomeEngine';
-import { AudioStreamSession } from '@/services/audioStream';
+import { AudioStreamSession, type StreamHealth } from '@/services/audioStream';
 import { INSTRUMENTS, type InstrumentOption } from '@/constants/instruments';
 import type {
   ClockSyncResponse,
@@ -244,6 +245,8 @@ const audioError = computed(() => (audioErrorKey.value ? t(audioErrorKey.value) 
 const broadcasterClientId = ref<string | null>(null);
 const isBroadcasting = ref(false);
 const streamLatencyMs = ref<number | null>(null);
+/** Where the stream's delay is being spent, and whether it ever left the local network. */
+const streamHealth = ref<StreamHealth | null>(null);
 const streamErrorKey = ref<TranslationKey | null>(null);
 const streamError = computed(() => (streamErrorKey.value ? t(streamErrorKey.value) : null));
 const remoteAudio = ref<HTMLAudioElement | null>(null);
@@ -271,7 +274,27 @@ const audioStream = new AudioStreamSession(
   (target, payload) => sendSignal(target, payload),
   {
     onRemoteStream: (stream) => attachRemoteStream(stream),
-    onLatency: (ms) => (streamLatencyMs.value = ms),
+    onHealth: (health) => {
+      streamHealth.value = health;
+      streamLatencyMs.value = health?.latencyMs ?? null;
+      if (health) {
+        // The one line that says whether "share it locally" is a problem or already solved.
+        /* The line that says where the delay lives. A small jitter buffer next to a delay you
+           can plainly hear means the time is being spent before the audio ever reaches the
+           network — in the sender's capture path — and no amount of network work will touch it.
+           `localAddress` says which adapter ICE actually chose, cable notwithstanding. */
+        console.info('[clickband] Stream health', {
+          path: health.path,
+          via: health.localAddress,
+          networkType: health.networkType,
+          networkMs: health.networkMs,
+          jitterBufferMs: health.bufferMs,
+          jitterBufferTargetMs: health.targetMs,
+          interarrivalJitterMs: health.jitterMs,
+          packetsLost: health.packetsLost
+        });
+      }
+    },
     onError: (error) => console.error('[clickband] Audio stream error', error)
   }
 );
@@ -748,6 +771,7 @@ async function handleLeaveRoom() {
   broadcasterClientId.value = null;
   isBroadcasting.value = false;
   streamLatencyMs.value = null;
+  streamHealth.value = null;
   streamErrorKey.value = null;
   currentRoomId.value = null;
   inviteUrl.value = null;

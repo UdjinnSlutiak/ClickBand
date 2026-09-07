@@ -16,16 +16,62 @@
  *
  * The topology is a mesh from one sender: the broadcaster holds a peer connection per listener.
  * For a band-sized room that is a few hundred kbps upstream and no media server to run.
+ *
+ * Listeners on iOS additionally hold a muted microphone and send silence back down the same
+ * connection. That sounds perverse, and it is: iOS only grants WebRTC its low-latency audio
+ * path while the Voice-Processing I/O unit is running, and only capture starts that unit. A
+ * receive-only iPhone gets the ordinary playback path instead, roughly a quarter of a second
+ * of it — which is inaudible in a call and ruinous next to a PA playing the same music.
  */
 
 /** Sends one opaque signalling payload to a peer, via the hub. */
 export type SignalSender = (targetConnectionId: string, payload: string) => Promise<void>;
 
+/**
+ * How the media is actually travelling.
+ *
+ * `host` is a direct hop on the local network — the two machines are talking over the switch or
+ * access point and nothing leaves the building. `srflx` means ICE settled on the public
+ * addresses instead, so packets go out to the router and hairpin back; on a LAN that costs
+ * milliseconds, but it is worth seeing. `relay` would mean a TURN server is carrying the audio,
+ * which is the only arrangement that genuinely routes it through the internet.
+ */
+export type MediaPath = 'host' | 'srflx' | 'prflx' | 'relay';
+
+export interface StreamHealth {
+  /** Wire time plus what the jitter buffer is holding, in ms — the figure a listener feels. */
+  latencyMs: number | null;
+  /** Half the round trip measured on the selected pair. */
+  networkMs: number | null;
+  /** What the receiver's jitter buffer is holding back *now*, not averaged over the session. */
+  bufferMs: number | null;
+  /** What NetEq is currently aiming for. Well above `bufferMs` means it is still growing. */
+  targetMs: number | null;
+  path: MediaPath | null;
+  /**
+   * The local end of the pair ICE actually chose, and what kind of adapter it is.
+   *
+   * A machine with Wi-Fi, Docker or WSL alongside its ethernet port offers a host candidate on
+   * every one of them, and ICE picks by connectivity, not by which cable you plugged in. This is
+   * how you find out that the wired PC is streaming over its wireless adapter.
+   */
+  localAddress: string | null;
+  networkType: string | null;
+  /**
+   * RFC 3550 interarrival jitter. This is the one that convicts the sender: steady packets with
+   * a large buffer means NetEq over-reacted and is sitting on delay it no longer needs, while
+   * high jitter means the sender really is delivering audio in clumps.
+   */
+  jitterMs: number | null;
+  /** Nothing arriving to decode means the trouble is upstream of the network entirely. */
+  packetsLost: number | null;
+}
+
 export interface AudioStreamCallbacks {
   /** A stream arrived from the broadcaster and is ready to play. */
   onRemoteStream: (stream: MediaStream | null) => void;
-  /** Round-trip health of the inbound link, in milliseconds. */
-  onLatency?: (milliseconds: number | null) => void;
+  /** Where the delay on the inbound link is coming from, sampled periodically. */
+  onHealth?: (health: StreamHealth | null) => void;
   onError?: (error: unknown) => void;
 }
 
@@ -104,7 +150,30 @@ function tuneOpus(sdp: string): string {
       );
 }
 
-/** Asks the receiver for the shortest jitter buffer it will give us. */
+/**
+ * Target delay asked of the receiver, in seconds.
+ *
+ * Deliberately small but not zero. Zero reads as "no preference" on some builds, and a modest
+ * explicit figure gives NetEq something to converge back towards rather than nothing at all.
+ */
+const TARGET_DELAY_S = 0.02;
+
+/** Above this the buffer has grown far past anything the measured jitter justifies. */
+const RELATCH_ABOVE_MS = 70;
+/** …and only when arrivals are actually this steady, so a real jitter cushion is left alone. */
+const RELATCH_JITTER_BELOW_MS = 12;
+/** Re-asserting retimes the audio, so it is done sparingly rather than every poll. */
+const RELATCH_INTERVAL_MS = 6000;
+
+/**
+ * Asks the receiver for the shortest jitter buffer it will give us.
+ *
+ * `jitterBufferTarget` sets a *minimum*; the maximum is not exposed to script at all, so this
+ * cannot stop NetEq expanding. What it can do is give it a floor to come back down to — which
+ * matters here because NetEq only shrinks by time-compressing quiet passages, and a continuous
+ * music feed with DTX off never offers one. Left alone, one bad second early on sets the delay
+ * for the rest of the session.
+ */
 function minimiseJitterBuffer(receiver: RTCRtpReceiver): void {
   const target = receiver as RTCRtpReceiver & {
     jitterBufferTarget?: number | null;
@@ -112,12 +181,38 @@ function minimiseJitterBuffer(receiver: RTCRtpReceiver): void {
   };
   try {
     // The standard knob, and the older Chrome one that preceded it.
-    target.jitterBufferTarget = 0;
-    target.playoutDelayHint = 0;
+    target.jitterBufferTarget = TARGET_DELAY_S;
+    target.playoutDelayHint = TARGET_DELAY_S;
   } catch {
     // Neither is essential; the stream just arrives with the browser's default cushion.
   }
 }
+
+/**
+ * Whether this platform needs a live microphone to play a stream back promptly.
+ *
+ * iOS hands WebRTC its low-latency audio path only while the Voice-Processing I/O unit is
+ * running, and that unit is driven by *capture*. A receive-only connection never touches the
+ * microphone, so iOS falls back to the ordinary playback category and its much larger buffer —
+ * around a quarter of a second of it. Opening a microphone on the listening device, even one
+ * that is never heard, is what moves it onto the fast path.
+ *
+ * iPadOS reports itself as a Mac, so touch points are what separate it from a desktop Safari
+ * that has no such problem.
+ */
+function needsMicForLowLatencyPlayout(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const agent = navigator.userAgent;
+  return (
+    /iP(hone|ad|od)/.test(agent) ||
+    (agent.includes('Macintosh') && navigator.maxTouchPoints > 1)
+  );
+}
+
+/** How long to wait on the permission prompt before listening without the fast path. */
+const KEEPALIVE_MIC_TIMEOUT_MS = 6000;
+/** Ceiling for the silent return direction. Enough to keep a stream alive, no more. */
+const KEEPALIVE_BITRATE = 8_000;
 
 export class AudioStreamSession {
   private readonly signal: SignalSender;
@@ -130,6 +225,13 @@ export class AudioStreamSession {
   /** Listener: the single connection back to whoever is broadcasting. */
   private inbound: RTCPeerConnection | null = null;
   private inboundPeer: string | null = null;
+  /** Silent capture held only to keep iOS on its low-latency audio path while listening. */
+  private keepAlive: MediaStream | null = null;
+  /** Kept so the jitter-buffer target can be re-asserted after NetEq has grown it. */
+  private inboundReceiver: RTCRtpReceiver | null = null;
+  private lastRelatchAt = 0;
+  /** Previous cumulative jitter-buffer totals, so the next sample can be differenced. */
+  private lastJitter: { delay: number; target: number | null; emitted: number } | null = null;
   private statsTimer: number | null = null;
 
   constructor(signal: SignalSender, callbacks: AudioStreamCallbacks) {
@@ -240,10 +342,14 @@ export class AudioStreamSession {
       this.statsTimer = null;
     }
     this.inbound?.close();
+    this.releaseKeepAlive();
     this.inbound = null;
     this.inboundPeer = null;
+    this.inboundReceiver = null;
+    this.lastRelatchAt = 0;
     this.callbacks.onRemoteStream(null);
-    this.callbacks.onLatency?.(null);
+    this.lastJitter = null;
+    this.callbacks.onHealth?.(null);
   }
 
   /* --- Signalling ---------------------------------------------------------- */
@@ -287,11 +393,14 @@ export class AudioStreamSession {
     this.inboundPeer = fromConnectionId;
 
     connection.ontrack = (event) => {
+      this.inboundReceiver = event.receiver;
       minimiseJitterBuffer(event.receiver);
       this.callbacks.onRemoteStream(event.streams[0] ?? new MediaStream([event.track]));
     };
 
     await connection.setRemoteDescription({ type: 'offer', sdp });
+    // Before answering, so the direction we settle on is the one the answer advertises.
+    await this.engageLowLatencyPlayout(connection);
     const answer = await connection.createAnswer();
     answer.sdp = answer.sdp ? tuneOpus(answer.sdp) : answer.sdp;
     await connection.setLocalDescription(answer);
@@ -337,41 +446,200 @@ export class AudioStreamSession {
   /* --- Measured latency ----------------------------------------------------- */
 
   private startStatsPolling(): void {
-    if (!this.callbacks.onLatency || this.statsTimer !== null) {
+    if (!this.callbacks.onHealth || this.statsTimer !== null) {
       return;
     }
     this.statsTimer = window.setInterval(() => void this.reportLatency(), STATS_INTERVAL_MS);
   }
 
   /**
-   * An estimate of how far behind the desk a listener is: half the round trip on the wire, plus
-   * however much audio the jitter buffer is holding back. It excludes capture and playout
-   * buffering on either machine, which no browser reports, so treat it as a floor.
+   * How far behind the desk a listener is, and where that delay is being spent.
+   *
+   * `jitterBufferDelay` and `jitterBufferEmittedCount` are both totals accumulated since the
+   * connection opened, so dividing one by the other gives the average over the whole session
+   * rather than the state now — and a rough first few seconds, which is exactly when NetEq is
+   * still ramping and Wi-Fi is still settling, then holds that average up for as long as the
+   * stream lasts. Differencing consecutive samples is what makes the number follow reality.
+   *
+   * It still excludes capture and playout buffering on either machine, which no browser
+   * reports, so treat it as a floor rather than the whole story.
    */
   private async reportLatency(): Promise<void> {
     const connection = this.inbound;
-    if (!connection || !this.callbacks.onLatency) {
+    if (!connection || !this.callbacks.onHealth) {
       return;
     }
 
     try {
       const report = await connection.getStats();
-      let oneWayMs: number | null = null;
-      let bufferMs = 0;
+
+      let pair: RTCIceCandidatePairStats | null = null;
+      let delayTotal: number | null = null;
+      let targetTotal: number | null = null;
+      let emittedTotal: number | null = null;
+      let packetsLost: number | null = null;
+      let jitterMs: number | null = null;
 
       report.forEach((entry) => {
-        if (entry.type === 'candidate-pair' && entry.state === 'succeeded' && entry.currentRoundTripTime != null) {
-          oneWayMs = (entry.currentRoundTripTime * 1000) / 2;
+        if (entry.type === 'candidate-pair' && entry.state === 'succeeded' && entry.nominated) {
+          pair = entry as RTCIceCandidatePairStats;
         }
-        if (entry.type === 'inbound-rtp' && entry.kind === 'audio' && entry.jitterBufferEmittedCount) {
-          bufferMs = (entry.jitterBufferDelay / entry.jitterBufferEmittedCount) * 1000;
+        if (entry.type === 'inbound-rtp' && entry.kind === 'audio') {
+          delayTotal = entry.jitterBufferDelay ?? null;
+          // Also a running total, so it needs the same treatment as the delay.
+          targetTotal = entry.jitterBufferTargetDelay ?? null;
+          emittedTotal = entry.jitterBufferEmittedCount ?? null;
+          packetsLost = entry.packetsLost ?? null;
+          jitterMs = entry.jitter != null ? entry.jitter * 1000 : null;
         }
       });
 
-      this.callbacks.onLatency(oneWayMs === null ? null : Math.round(oneWayMs + bufferMs));
+      const selected = pair as RTCIceCandidatePairStats | null;
+      const networkMs =
+        selected?.currentRoundTripTime != null ? (selected.currentRoundTripTime * 1000) / 2 : null;
+
+      // What the media is doing right now, from the local end of the pair ICE settled on.
+      let path: MediaPath | null = null;
+      let localAddress: string | null = null;
+      let networkType: string | null = null;
+      if (selected?.localCandidateId) {
+        const local = report.get(selected.localCandidateId) as
+          | { candidateType?: MediaPath; address?: string; ip?: string; port?: number; protocol?: string; networkType?: string }
+          | undefined;
+        path = local?.candidateType ?? null;
+        const host = local?.address ?? local?.ip ?? null;
+        localAddress = host ? `${host}:${local?.port ?? '?'}/${local?.protocol ?? '?'}` : null;
+        networkType = local?.networkType ?? null;
+      }
+
+      let bufferMs: number | null = null;
+      let targetMs: number | null = null;
+      if (delayTotal !== null && emittedTotal !== null) {
+        const previous = this.lastJitter;
+        if (previous && emittedTotal > previous.emitted) {
+          const emitted = emittedTotal - previous.emitted;
+          bufferMs = ((delayTotal - previous.delay) / emitted) * 1000;
+          if (targetTotal !== null && previous.target !== null) {
+            targetMs = ((targetTotal - previous.target) / emitted) * 1000;
+          }
+        }
+        this.lastJitter = { delay: delayTotal, target: targetTotal, emitted: emittedTotal };
+      }
+
+      const latencyMs =
+        networkMs === null && bufferMs === null ? null : Math.round((networkMs ?? 0) + (bufferMs ?? 0));
+
+      this.relatchIfOvergrown(bufferMs, jitterMs);
+
+      this.callbacks.onHealth({
+        latencyMs,
+        networkMs: networkMs === null ? null : Math.round(networkMs),
+        bufferMs: bufferMs === null ? null : Math.round(bufferMs),
+        targetMs: targetMs === null ? null : Math.round(targetMs),
+        jitterMs: jitterMs === null ? null : Math.round(jitterMs * 10) / 10,
+        path,
+        localAddress,
+        networkType,
+        packetsLost
+      });
     } catch {
-      this.callbacks.onLatency(null);
+      this.callbacks.onHealth(null);
     }
+  }
+
+  /**
+   * Turns a listener into a nominal sender so iOS will play the stream back without a quarter
+   * of a second of padding.
+   *
+   * The track is muted the instant it is captured, and a muted track transmits silence by
+   * definition — the microphone's actual audio never reaches the encoder, let alone the room.
+   * The broadcaster ignores whatever comes back anyway; it sets no `ontrack` on its outbound
+   * connections. So this costs one silent stream per listener and buys the fast audio path.
+   *
+   * Only on the platform that needs it. Everywhere else a receive-only connection is already
+   * prompt, and asking for a microphone to fix nothing would be indefensible.
+   */
+  private async engageLowLatencyPlayout(connection: RTCPeerConnection): Promise<void> {
+    if (!needsMicForLowLatencyPlayout() || !navigator.mediaDevices?.getUserMedia) {
+      return;
+    }
+
+    const transceiver =
+      connection.getTransceivers().find((entry) => entry.receiver?.track?.kind === 'audio') ??
+      connection.getTransceivers()[0];
+    if (!transceiver) return;
+
+    try {
+      /* Default constraints deliberately, not the music-tuned ones used for broadcasting: it is
+         the *processed* capture path that engages the voice unit, and switching that processing
+         off is what would put us back on the slow path. Nothing is listening to this audio, so
+         none of the reasons to avoid the processing apply here.
+
+         Raced against a timeout so an unanswered permission prompt delays the answer briefly
+         rather than indefinitely — without the fast path the stream still plays, just late. */
+      const stream = await Promise.race([
+        navigator.mediaDevices.getUserMedia({ audio: true, video: false }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), KEEPALIVE_MIC_TIMEOUT_MS))
+      ]);
+      if (!stream) return;
+
+      const track = stream.getAudioTracks()[0];
+      if (!track) {
+        stream.getTracks().forEach((entry) => entry.stop());
+        return;
+      }
+
+      track.enabled = false;
+      this.keepAlive = stream;
+
+      transceiver.direction = 'sendrecv';
+      await transceiver.sender.replaceTrack(track);
+
+      /* DTX is switched off for the room feed, so silence still gets encoded and sent rather
+         than suppressed. That is right for the desk feed and pointless here — this direction
+         carries nothing anyone will hear, so it is capped at a trickle. */
+      try {
+        const parameters = transceiver.sender.getParameters();
+        parameters.encodings = parameters.encodings?.length ? parameters.encodings : [{}];
+        parameters.encodings[0].maxBitrate = KEEPALIVE_BITRATE;
+        parameters.encodings[0].networkPriority = 'very-low';
+        parameters.encodings[0].priority = 'very-low';
+        await transceiver.sender.setParameters(parameters);
+      } catch {
+        // Advisory; a few kbps of silence upstream is not worth failing the connection over.
+      }
+
+      console.info('[clickband] Silent return track attached for low-latency playout');
+    } catch (error) {
+      // Denied, unavailable, or refused by the transceiver: listen on the slow path instead.
+      this.releaseKeepAlive();
+      console.warn('[clickband] Could not engage low-latency playout', error);
+    }
+  }
+
+  private releaseKeepAlive(): void {
+    this.keepAlive?.getTracks().forEach((track) => track.stop());
+    this.keepAlive = null;
+  }
+
+  /**
+   * Nudges NetEq back down once it is holding far more delay than the arrivals call for.
+   *
+   * Only when the packets themselves are steady: if jitter is genuinely high the buffer is
+   * earning its keep, and shrinking it would just trade delay for dropouts.
+   */
+  private relatchIfOvergrown(bufferMs: number | null, jitterMs: number | null): void {
+    const receiver = this.inboundReceiver;
+    if (!receiver || bufferMs === null) return;
+    if (bufferMs <= RELATCH_ABOVE_MS) return;
+    if (jitterMs !== null && jitterMs > RELATCH_JITTER_BELOW_MS) return;
+
+    const now = performance.now();
+    if (now - this.lastRelatchAt < RELATCH_INTERVAL_MS) return;
+    this.lastRelatchAt = now;
+
+    minimiseJitterBuffer(receiver);
+    console.info('[clickband] Jitter buffer overgrown, re-asserting target', { bufferMs, jitterMs });
   }
 
   dispose(): void {

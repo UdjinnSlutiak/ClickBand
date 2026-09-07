@@ -121,12 +121,17 @@
           <Icon :icon="isBroadcasting ? 'mdi:broadcast' : 'mdi:microphone-plus'" height="20" />
         </KnobButton>
 
-        <p v-if="otherBroadcasting || streamLatencyMs !== null" class="stream-state">
+        <p v-if="otherBroadcasting || streamLatencyMs !== null || streamPath" class="stream-state">
           <span v-if="otherBroadcasting">
             {{ broadcasterName ? t('stream.from', { name: broadcasterName }) : t('stream.busyUnknown') }}
           </span>
           <span v-if="streamLatencyMs !== null" class="stream-state__latency">
             {{ t('stream.latency', { ms: streamLatencyMs }) }}
+          </span>
+          <!-- Whether the audio stayed on the local network, which is the whole question
+               when the delay against the PA in the room is what matters. -->
+          <span v-if="streamPath" class="stream-state__path">
+            {{ streamPath === 'host' ? t('stream.pathLocal') : t('stream.pathRouted') }}
           </span>
         </p>
       </div>
@@ -168,6 +173,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { ConnectionStatus, Preset, RoomState } from '@/types';
+import type { MediaPath } from '@/services/audioStream';
 import { Icon } from '@iconify/vue';
 import SyncStatusBadge from './SyncStatusBadge.vue';
 import ReelControl from './ReelControl.vue';
@@ -196,6 +202,8 @@ const props = defineProps<{
   broadcasterName?: string | null;
   /** Measured delay on the incoming feed, once there is one to measure. */
   streamLatencyMs?: number | null;
+  /** Which ICE candidate type is carrying the audio; 'host' means it stayed on the LAN. */
+  streamPath?: MediaPath | null;
   /** Icon of the instrument currently chosen — the swap button shows what you are. */
   instrumentIcon?: string;
   /** Room-scoped presets from the server, in no particular order. */
@@ -615,6 +623,10 @@ function formatRoomId(id?: string | null): string {
 
 .stream-state__latency {
   color: var(--accent);
+}
+
+.stream-state__path {
+  color: var(--text-muted);
 }
 
 .output-actions,
