@@ -25,18 +25,21 @@ public sealed class RoomsHub : Hub
     private readonly SynchronizationOptions _syncOptions;
     private readonly ILogger<RoomsHub> _logger;
     private readonly IRoomLinkBuilder _linkBuilder;
+    private readonly IMetronomeAligner _aligner;
 
     public RoomsHub(
         IRoomService roomService,
         ISyncPayloadFactory syncPayloadFactory,
         IOptions<SynchronizationOptions> syncOptions,
         IRoomLinkBuilder linkBuilder,
+        IMetronomeAligner aligner,
         ILogger<RoomsHub> logger)
     {
         _roomService = roomService;
         _syncPayloadFactory = syncPayloadFactory;
         _syncOptions = syncOptions.Value;
         _linkBuilder = linkBuilder;
+        _aligner = aligner;
         _logger = logger;
     }
 
@@ -45,6 +48,7 @@ public sealed class RoomsHub : Hub
         if (Connections.TryRemove(Context.ConnectionId, out var info))
         {
             await ReleaseBroadcastAsync(info.RoomId);
+            await ReleaseClockAsync(info.RoomId);
             await _roomService.RemoveParticipantAsync(info.RoomId, info.ClientId, Context.ConnectionAborted);
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, RoomGroup(info.RoomId));
             await Clients.Group(RoomGroup(info.RoomId))
@@ -80,13 +84,16 @@ public sealed class RoomsHub : Hub
         var room = await _roomService.GetRoomAsync(roomId, Context.ConnectionAborted)
                    ?? throw new HubException("Room not found");
 
+        var clockReference = _aligner.Join(roomId, Context.ConnectionId);
+
         await Clients.Caller.SendAsync("RoomSnapshot", new
         {
             room = room.State,
             participants = room.Participants,
             presets = room.Presets.Select(ToDto),
             inviteUrl = _linkBuilder.BuildRoomUrl(room.State.RoomId),
-            broadcasterClientId = Broadcasters.TryGetValue(roomId, out var live) ? live.ClientId : null
+            broadcasterClientId = Broadcasters.TryGetValue(roomId, out var live) ? live.ClientId : null,
+            clockReferenceConnectionId = clockReference
         });
 
         await Clients.OthersInGroup(RoomGroup(roomId))
@@ -106,6 +113,7 @@ public sealed class RoomsHub : Hub
         if (Connections.TryRemove(Context.ConnectionId, out var info))
         {
             await ReleaseBroadcastAsync(info.RoomId);
+            await ReleaseClockAsync(info.RoomId);
             await _roomService.RemoveParticipantAsync(info.RoomId, info.ClientId, Context.ConnectionAborted);
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, RoomGroup(info.RoomId));
 
@@ -126,6 +134,7 @@ public sealed class RoomsHub : Hub
             throw new HubException(ex.Message);
         }
         var payload = _syncPayloadFactory.Create(state);
+        payload = payload with { RunId = _aligner.BeginRun(roomId, payload.StartAtUtc) };
         await Clients.Group(RoomGroup(roomId)).SendAsync("MetronomeStart", payload);
     }
 
@@ -140,7 +149,25 @@ public sealed class RoomsHub : Hub
         {
             throw new HubException(ex.Message);
         }
+        _aligner.EndRun(roomId);
         await Clients.Group(RoomGroup(roomId)).SendAsync("MetronomeStop", state);
+    }
+
+    /// <summary>
+    /// Takes the moment a client played its first click and answers with how far that client has
+    /// to move to land on the room's grid. Asked once per run; nothing is corrected after it.
+    /// </summary>
+    public async Task<AlignmentResult?> ReportFirstClick(string roomId, FirstClickReport report)
+    {
+        var info = RequireMembership(roomId);
+        var result = await _aligner.AlignAsync(roomId, Context.ConnectionId, report, Context.ConnectionAborted);
+        if (result is not null)
+        {
+            _logger.LogInformation(
+                "Client {ClientId} in room {RoomId} aligned by {AdjustMs:F2} ms (direct link: {ViaPeer})",
+                info.ClientId, roomId, result.AdjustMs, result.ViaPeer);
+        }
+        return result;
     }
 
     public async Task RequestTempoChange(string roomId, int tempoBpm)
@@ -381,6 +408,15 @@ public sealed class RoomsHub : Hub
 
         await Clients.Group(RoomGroup(roomId)).SendAsync("BroadcastStopped", broadcaster.ClientId);
         _logger.LogInformation("Broadcast into room {RoomId} ended", roomId);
+    }
+
+    /// <summary>Drops the caller from the alignment roster and announces a new clock reference if needed.</summary>
+    private async Task ReleaseClockAsync(string roomId)
+    {
+        if (_aligner.Leave(roomId, Context.ConnectionId) is { } reference)
+        {
+            await Clients.OthersInGroup(RoomGroup(roomId)).SendAsync("ClockReferenceChanged", reference);
+        }
     }
 
     private static string RoomGroup(string roomId) => $"room:{roomId}";

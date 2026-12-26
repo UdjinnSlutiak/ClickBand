@@ -86,7 +86,7 @@ const OPUS_BITRATE = 160_000;
 const OPUS_PTIME = 10;
 const STATS_INTERVAL_MS = 2000;
 
-function iceServers(): RTCIceServer[] {
+export function iceServers(): RTCIceServer[] {
   const configured = import.meta.env.VITE_ICE_SERVERS;
   if (configured) {
     try {
