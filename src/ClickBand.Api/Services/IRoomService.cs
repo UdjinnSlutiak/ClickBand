@@ -107,7 +107,9 @@ public sealed class RoomService : IRoomService
             {
                 Status = RoomMetronomeStatus.Running,
                 ScheduledStartAt = scheduleAt,
-                LastServerBeatTimestamp = scheduleAt
+                LastServerBeatTimestamp = scheduleAt,
+                RunningTempoBpm = state.TempoBpm,
+                RunningTimeSignature = state.TimeSignature
             };
         }, cancellationToken);
     }
@@ -119,7 +121,9 @@ public sealed class RoomService : IRoomService
             return state with
             {
                 Status = RoomMetronomeStatus.Stopped,
-                ScheduledStartAt = null
+                ScheduledStartAt = null,
+                RunningTempoBpm = null,
+                RunningTimeSignature = null
             };
         }, cancellationToken);
     }

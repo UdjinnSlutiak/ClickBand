@@ -46,6 +46,8 @@ Defaults live in `appsettings.json`. Under Compose everything is set in one `.en
   * One alignment per run: 3 s after the first beat each client reports when it actually played it
     (`ReportFirstClick`), the server answers with how far to move, and the grid is then left alone
     until the metronome stops or a device's audio is enabled or interrupted mid-run.
+  * Joining late, refreshing or reconnecting drops you straight into a metronome that is already
+    playing, at the tempo it was started with.
   * Clocks are compared over a direct WebRTC data channel (`services/clockLink.ts`) with the
     longest-connected member when that is faster than the hub, i.e. on a shared router. Anyone
     without a direct path falls back to the hub measurement on their own.

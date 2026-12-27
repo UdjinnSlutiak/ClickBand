@@ -29,6 +29,8 @@ export interface RoomSnapshot {
   broadcasterClientId?: string | null;
   /** The member whose clock the others measure against over the local network. */
   clockReferenceConnectionId?: string | null;
+  /** The metronome already playing in the room, if it is. */
+  activeRun?: MetronomeSyncPayload | null;
 }
 
 export interface RoomResponsePayload {

@@ -49,10 +49,13 @@ public sealed class RoomsHub : Hub
         {
             await ReleaseBroadcastAsync(info.RoomId);
             await ReleaseClockAsync(info.RoomId);
-            await _roomService.RemoveParticipantAsync(info.RoomId, info.ClientId, Context.ConnectionAborted);
-            await Groups.RemoveFromGroupAsync(Context.ConnectionId, RoomGroup(info.RoomId));
-            await Clients.Group(RoomGroup(info.RoomId))
-                .SendAsync("ParticipantLeft", info.ClientId);
+            // A dropped connection can time out after its client is already back on a new one.
+            if (!Connections.Values.Contains(info))
+            {
+                await _roomService.RemoveParticipantAsync(info.RoomId, info.ClientId, CancellationToken.None);
+                await Clients.Group(RoomGroup(info.RoomId))
+                    .SendAsync("ParticipantLeft", info.ClientId);
+            }
         }
 
         await base.OnDisconnectedAsync(exception);
@@ -86,6 +89,14 @@ public sealed class RoomsHub : Hub
 
         var clockReference = _aligner.Join(roomId, Context.ConnectionId);
 
+        // Someone arriving mid-run falls into the grid the others are already playing.
+        MetronomeSyncPayload? activeRun = null;
+        if (room.State is { Status: RoomMetronomeStatus.Running, ScheduledStartAt: not null })
+        {
+            activeRun = _syncPayloadFactory.Create(room.State);
+            activeRun = activeRun with { RunId = _aligner.BeginRun(roomId, activeRun.StartAtUtc) };
+        }
+
         await Clients.Caller.SendAsync("RoomSnapshot", new
         {
             room = room.State,
@@ -93,7 +104,8 @@ public sealed class RoomsHub : Hub
             presets = room.Presets.Select(ToDto),
             inviteUrl = _linkBuilder.BuildRoomUrl(room.State.RoomId),
             broadcasterClientId = Broadcasters.TryGetValue(roomId, out var live) ? live.ClientId : null,
-            clockReferenceConnectionId = clockReference
+            clockReferenceConnectionId = clockReference,
+            activeRun
         });
 
         await Clients.OthersInGroup(RoomGroup(roomId))

@@ -23,17 +23,18 @@ public sealed class SyncPayloadFactory : ISyncPayloadFactory
     public MetronomeSyncPayload Create(RoomState state)
     {
         var now = _clock.UtcNow;
+        var tempoBpm = state.RunningTempoBpm ?? state.TempoBpm;
         var startAt = state.ScheduledStartAt ?? now.AddMilliseconds(_options.LeadTimeMs);
 
         return new MetronomeSyncPayload
         {
             RoomId = state.RoomId,
-            TempoBpm = state.TempoBpm,
-            BeatIntervalMs = state.BeatIntervalMs,
+            TempoBpm = tempoBpm,
+            BeatIntervalMs = 60000d / Math.Max(1, tempoBpm),
             ServerTimestampUtc = now,
             StartAtUtc = startAt,
             AlignAfterMs = _options.AlignAfterMs,
-            TimeSignature = state.TimeSignature
+            TimeSignature = state.RunningTimeSignature ?? state.TimeSignature
         };
     }
 }

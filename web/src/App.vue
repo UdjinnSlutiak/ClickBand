@@ -242,6 +242,8 @@ const resyncIntervalMs = ref(DEFAULT_RESYNC_INTERVAL_MS);
 let hasClockEstimate = false;
 let resyncTimerId: number | null = null;
 let alignmentTimerId: number | null = null;
+/** A run that was already playing when we arrived, waiting for our clock to be measured. */
+let pendingRun: MetronomeSyncPayload | null = null;
 /** The listener's own choice: on unless they turned it off here, and remembered across visits. */
 const soundEnabled = ref(resolveStoredSound());
 /** Sound is on, but the browser wants a press before it will play any. */
@@ -400,24 +402,7 @@ async function joinRoom(roomId: string) {
   try {
     console.info('[clickband] Attempting to join room', { roomId, clientId: clientId.value });
     await fetchRoom(roomId);
-    const hub = await ensureConnection();
-
-    const displayLabel = selectedInstrument.value?.label ?? t('participants.fallbackInstrument');
-    await hub.invoke('JoinRoom', roomId, {
-      clientId: clientId.value,
-      displayName: displayLabel,
-      capabilities: {
-        supportsWebAudio: true,
-        metadata: {
-          userAgent: navigator.userAgent,
-          instrument: selectedInstrument.value?.id ?? 'unknown'
-        }
-      }
-    });
-    currentRoomId.value = roomId;
-    console.info('[clickband] room join invocation succeeded', { roomId });
-    await synchronizeClock(roomId);
-    scheduleNextResync(roomId);
+    await enterRoom(await ensureConnection(), roomId);
     if (!selectedInstrument.value) {
       showInstrumentModal.value = true;
     }
@@ -426,6 +411,39 @@ async function joinRoom(roomId: string) {
     errorMessage.value = t('errors.joinRoom');
   } finally {
     joiningRoom.value = false;
+  }
+}
+
+/** Joins on the current connection, then falls in with the metronome if it is already playing. */
+async function enterRoom(hub: HubConnection, roomId: string) {
+  const displayLabel = selectedInstrument.value?.label ?? t('participants.fallbackInstrument');
+  await hub.invoke('JoinRoom', roomId, {
+    clientId: clientId.value,
+    displayName: displayLabel,
+    capabilities: {
+      supportsWebAudio: true,
+      metadata: {
+        userAgent: navigator.userAgent,
+        instrument: selectedInstrument.value?.id ?? 'unknown'
+      }
+    }
+  });
+  currentRoomId.value = roomId;
+  console.info('[clickband] room join invocation succeeded', { roomId });
+  await synchronizeClock(roomId);
+  joinPendingRun();
+  scheduleNextResync(roomId);
+}
+
+/** A new connection is a stranger to the server, so the room has to be joined all over again. */
+async function rejoinRoom(hub: HubConnection) {
+  const roomId = currentRoomId.value;
+  if (!roomId) return;
+  try {
+    await enterRoom(hub, roomId);
+  } catch (error) {
+    console.error('[clickband] Failed rejoining room', error);
+    errorMessage.value = t('errors.joinRoom');
   }
 }
 
@@ -548,6 +566,31 @@ function scheduleAlignment(run: MetronomeSyncPayload, delayMs: number) {
   }, Math.max(0, delayMs));
 }
 
+function beginRun(run: MetronomeSyncPayload) {
+  metronome.start(run, clockOffsetMs.value);
+  const untilFirstBeat =
+    new Date(run.startAtUtc).getTime() - (performance.now() + clockOffsetMs.value);
+  // Joining midway, the first beat is long gone; the delay then counts from now.
+  scheduleAlignment(run, Math.max(0, untilFirstBeat) + run.alignAfterMs);
+  currentBeat.value = 0;
+}
+
+function haltRun() {
+  cancelAlignment();
+  metronome.stop();
+  currentBeat.value = null;
+}
+
+/** Falls in with a run already playing. One we never stopped playing is left untouched. */
+function joinPendingRun() {
+  const run = pendingRun;
+  pendingRun = null;
+  if (run && metronome.currentRun()?.runId !== run.runId) {
+    beginRun(run);
+    console.info('[clickband] Joined a running metronome', run);
+  }
+}
+
 function cancelAlignment() {
   if (alignmentTimerId !== null) {
     window.clearTimeout(alignmentTimerId);
@@ -603,7 +646,10 @@ function clamp(value: number, min: number, max: number): number {
 
 function registerHandlers(hub: HubConnection) {
   hub.onreconnecting(() => (connectionStatus.value = 'reconnecting'));
-  hub.onreconnected(() => (connectionStatus.value = 'connected'));
+  hub.onreconnected(() => {
+    connectionStatus.value = 'connected';
+    void rejoinRoom(hub);
+  });
   hub.onclose(() => (connectionStatus.value = 'disconnected'));
 
   hub.on('RoomSnapshot', (snapshot: RoomSnapshot) => {
@@ -611,6 +657,11 @@ function registerHandlers(hub: HubConnection) {
     currentRoomId.value = snapshot.room.roomId;
     clockLink.setReference(snapshot.clockReferenceConnectionId ?? null, hub.connectionId);
     roomState.value = snapshot.room;
+    pendingRun = snapshot.activeRun ?? null;
+    if (!pendingRun && metronome.isRunning()) {
+      // It was stopped while we were away.
+      haltRun();
+    }
     participants.value = snapshot.participants;
     presets.value = snapshot.presets ?? [];
     inviteUrl.value = snapshot.inviteUrl;
@@ -697,11 +748,8 @@ function registerHandlers(hub: HubConnection) {
   });
 
   hub.on('MetronomeStart', (payload: MetronomeSyncPayload) => {
-    metronome.start(payload, clockOffsetMs.value);
-    const untilFirstBeat =
-      new Date(payload.startAtUtc).getTime() - (performance.now() + clockOffsetMs.value);
-    scheduleAlignment(payload, untilFirstBeat + payload.alignAfterMs);
-    currentBeat.value = 0;
+    pendingRun = null;
+    beginRun(payload);
     if (roomState.value) {
       roomState.value = {
         ...roomState.value,
@@ -714,9 +762,8 @@ function registerHandlers(hub: HubConnection) {
   });
 
   hub.on('MetronomeStop', (state: RoomState) => {
-    cancelAlignment();
-    metronome.stop();
-    currentBeat.value = null;
+    pendingRun = null;
+    haltRun();
     roomState.value = state;
     console.info('[clickband] Metronome stopped', state);
   });
@@ -749,7 +796,11 @@ async function ensureConnection(): Promise<HubConnection> {
   if (!connection.value) {
     const hub = new HubConnectionBuilder()
       .withUrl(hubUrl)
-      .withAutomaticReconnect()
+      // Keep trying for as long as the page is open; the default gives up after 40 seconds.
+      .withAutomaticReconnect({
+        nextRetryDelayInMilliseconds: ({ previousRetryCount }) =>
+          Math.min(500 * 2 ** previousRetryCount, 5000)
+      })
       .configureLogging(import.meta.env.DEV ? LogLevel.Information : LogLevel.Warning)
       .build();
     registerHandlers(hub);
@@ -876,6 +927,7 @@ async function handleLeaveRoom() {
   }
 
   stopResyncLoop();
+  pendingRun = null;
   cancelAlignment();
   clockLink.dispose();
   metronome.stop();

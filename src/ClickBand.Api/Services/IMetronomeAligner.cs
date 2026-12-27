@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using ClickBand.Api.Models;
 
 namespace ClickBand.Api.Services;
@@ -18,7 +19,10 @@ public interface IMetronomeAligner
     /// <summary>Removes a connection. Returns the new reference if it changed, otherwise null.</summary>
     string? Leave(string roomId, string connectionId);
 
-    /// <summary>Opens a run and returns the id clients must quote when they report.</summary>
+    /// <summary>
+    /// Opens a run and returns the id clients must quote when they report. Asking again for the
+    /// run already playing changes nothing, so it also serves someone joining halfway through.
+    /// </summary>
     string BeginRun(string roomId, DateTimeOffset startAt);
 
     void EndRun(string roomId);
@@ -76,10 +80,12 @@ public sealed class MetronomeAligner : IMetronomeAligner
     public string BeginRun(string roomId, DateTimeOffset startAt)
     {
         // Whole milliseconds, because that is what a browser keeps when it parses the timestamp.
-        var run = new Run(Guid.NewGuid().ToString("N"), startAt.ToUnixTimeMilliseconds());
+        // The start also names the run, so its id outlives this process and an emptied room.
+        var startAtMs = startAt.ToUnixTimeMilliseconds();
+        var run = new Run(startAtMs.ToString(CultureInfo.InvariantCulture), startAtMs);
         lock (_gate)
         {
-            if (_rooms.TryGetValue(roomId, out var room))
+            if (_rooms.TryGetValue(roomId, out var room) && room.Run?.Id != run.Id)
             {
                 room.Run = run;
             }
