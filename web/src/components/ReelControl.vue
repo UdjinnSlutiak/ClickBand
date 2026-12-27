@@ -331,10 +331,7 @@ onBeforeUnmount(() => {
   border-radius: var(--r-well);
   background: var(--gauge-face);
   border: 1px solid var(--control-border);
-  box-shadow:
-    inset 0 3px 8px rgba(0, 0, 0, 0.75),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.5),
-    0 1px 0 rgba(247, 227, 176, 0.12);
+  box-shadow: var(--reel-window-shadow);
 }
 
 .reel--sm .reel__window {
@@ -445,7 +442,7 @@ onBeforeUnmount(() => {
 
 .reel__cell--active {
   color: var(--accent-strong);
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 14px rgba(216, 171, 72, 0.35);
+  text-shadow: var(--reel-ink-shadow);
 }
 
 /* Digits disappear into the drum housing rather than being cut off. */
@@ -525,7 +522,7 @@ onBeforeUnmount(() => {
   background: var(--gauge-face);
   border: 1px solid var(--accent);
   border-radius: var(--r-well);
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.75);
+  box-shadow: var(--reel-window-shadow);
   -moz-appearance: textfield;
 }
 

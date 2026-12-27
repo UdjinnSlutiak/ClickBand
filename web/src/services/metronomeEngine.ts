@@ -62,7 +62,7 @@ export class MetronomeEngine {
   private clockOffsetMs = 0;
   private audioContext: AudioContext | null = null;
   private accentPattern: AccentLevel[] = accentPatternFor(4);
-  private audioEnabled = false;
+  private audioEnabled = true;
   private vibrationEnabled = false;
   private anchorServerMs = 0;
   private anchorAudioTime = 0;
@@ -73,14 +73,37 @@ export class MetronomeEngine {
   /** Local time at which audio time zero would have been heard, sampled over and over. */
   private audioSamples: number[] = [];
   private audioResetListener: (() => void) | null = null;
+  private audioStateListener: (() => void) | null = null;
 
-  async enableAudio(): Promise<boolean> {
-    if (this.isAudioEnabled()) {
-      return true;
-    }
+  /**
+   * Whether clicks are wanted at all. This is the listener's choice and nothing else changes it;
+   * a browser holding the sound back is a separate matter, reported by `isAudioBlocked`.
+   */
+  setAudioEnabled(enabled: boolean): void {
+    this.audioEnabled = enabled;
+  }
+
+  /** Sound is wanted, but the browser is not letting it play yet. */
+  isAudioBlocked(): boolean {
+    return (
+      this.audioEnabled && getAudioContextCtor() !== null && this.audioContext?.state !== 'running'
+    );
+  }
+
+  /** Called whenever the browser starts or stops the audio output. */
+  onAudioStateChange(listener: () => void): void {
+    this.audioStateListener = listener;
+  }
+
+  /**
+   * Asks the browser to let sound through. Safe to call at any time: without a press behind it
+   * the request is simply ignored. Nothing is returned because a blocked resume() may never
+   * settle; the outcome arrives through `onAudioStateChange`.
+   */
+  unlockAudio(): void {
     const Ctor = getAudioContextCtor();
-    if (!Ctor) {
-      return false;
+    if (!this.audioEnabled || !Ctor || this.audioContext?.state === 'running') {
+      return;
     }
     if (!this.audioContext) {
       const created = new Ctor();
@@ -92,30 +115,11 @@ export class MetronomeEngine {
           // Audio time stands still while suspended, so the anchor no longer means anything.
           this.audioAnchored = false;
         }
+        this.audioStateListener?.();
       });
     }
-    try {
-      await this.audioContext.resume();
-      // resume() can settle while the context is still blocked by the autoplay policy.
-      if (this.audioContext.state !== 'running') {
-        this.audioEnabled = false;
-        return false;
-      }
-      this.primeAudio();
-      this.audioEnabled = true;
-      this.recoverAudioGrid();
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  isAudioEnabled(): boolean {
-    return this.audioEnabled && this.audioContext?.state === 'running';
-  }
-
-  disableAudio(): void {
-    this.audioEnabled = false;
+    this.audioContext.resume().catch(() => undefined);
+    this.primeAudio();
   }
 
   /**

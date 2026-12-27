@@ -78,7 +78,7 @@
             :max-drift-ms="maxDriftMs"
             :is-busy="mutationBusy"
             :current-beat="currentBeat"
-            :audio-ready="audioReady"
+            :audio-ready="soundEnabled"
             :vibration-ready="vibrationReady"
             :is-broadcasting="isBroadcasting"
             :other-broadcasting="isOtherBroadcasting"
@@ -104,7 +104,7 @@
           <ParticipantList :participants="participants" />
         </div>
 
-        <p v-if="audioError" class="subtle-error">{{ audioError }}</p>
+        <p v-if="audioBlocked" class="subtle-error">{{ t('audio.enablePrompt') }}</p>
         <p v-if="vibrationError" class="subtle-error">{{ vibrationError }}</p>
         <p v-if="streamError" class="subtle-error">{{ streamError }}</p>
       </section>
@@ -168,6 +168,9 @@ import { useLocalization, type TranslationKey } from '@/localization';
 
 type ThemeMode = 'dark' | 'light';
 const THEME_STORAGE_KEY = 'clickband-theme';
+const SOUND_STORAGE_KEY = 'clickband-sound';
+/** How long the browser gets to start audio by itself before we ask for a press. */
+const AUDIO_GRACE_MS = 600;
 
 /** Fallbacks used until the server reports its own synchronization settings. */
 const DEFAULT_PING_SAMPLE_SIZE = 5;
@@ -239,9 +242,10 @@ const resyncIntervalMs = ref(DEFAULT_RESYNC_INTERVAL_MS);
 let hasClockEstimate = false;
 let resyncTimerId: number | null = null;
 let alignmentTimerId: number | null = null;
-const audioReady = ref(false);
-const audioErrorKey = ref<TranslationKey | null>(null);
-const audioError = computed(() => (audioErrorKey.value ? t(audioErrorKey.value) : null));
+/** The listener's own choice: on unless they turned it off here, and remembered across visits. */
+const soundEnabled = ref(resolveStoredSound());
+/** Sound is on, but the browser wants a press before it will play any. */
+const audioBlocked = ref(false);
 /* --- Room audio ------------------------------------------------------------
    One participant streams a live input — a mixer feed, typically — straight to the others.
    The hub carries only signalling; the audio itself is peer-to-peer.
@@ -346,13 +350,22 @@ onMounted(() => {
     const run = metronome.currentRun();
     if (run) scheduleAlignment(run, run.alignAfterMs);
   });
-  audioReady.value = metronome.isAudioEnabled();
+  metronome.onAudioStateChange(refreshAudioBlocked);
+  metronome.setAudioEnabled(soundEnabled.value);
+  requestAudio();
+  // Any press will do, so a refreshed page gets its sound back on the first touch.
+  window.addEventListener('click', requestAudio, true);
+  window.addEventListener('keydown', handleUnlockKey, true);
+  document.addEventListener('visibilitychange', requestAudio);
   if (currentRoomId.value) {
     joinRoom(currentRoomId.value);
   }
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('click', requestAudio, true);
+  window.removeEventListener('keydown', handleUnlockKey, true);
+  document.removeEventListener('visibilitychange', requestAudio);
   stopResyncLoop();
   cancelAlignment();
   clockLink.dispose();
@@ -405,9 +418,6 @@ async function joinRoom(roomId: string) {
     console.info('[clickband] room join invocation succeeded', { roomId });
     await synchronizeClock(roomId);
     scheduleNextResync(roomId);
-    if (!audioReady.value) {
-      await ensureAudioReady();
-    }
     if (!selectedInstrument.value) {
       showInstrumentModal.value = true;
     }
@@ -761,7 +771,6 @@ async function handleStart() {
   if (!currentRoomId.value || !connection.value) return;
   mutationBusy.value = true;
   try {
-    await ensureAudioReady();
     console.info('[clickband] Requesting metronome start', { roomId: currentRoomId.value });
     await connection.value.invoke('RequestMetronomeStart', currentRoomId.value);
   } finally {
@@ -791,23 +800,33 @@ async function handleTempoChange(tempo: number) {
   }
 }
 
-async function ensureAudioReady(): Promise<boolean> {
-  if (audioReady.value) {
-    return true;
-  }
-  const enabled = await metronome.enableAudio();
-  audioReady.value = enabled;
-  audioErrorKey.value = enabled ? null : 'audio.enablePrompt';
-  return enabled;
+function refreshAudioBlocked() {
+  audioBlocked.value = metronome.isAudioBlocked();
 }
 
-async function handleAudioToggle(enabled: boolean) {
-  if (enabled) {
-    await ensureAudioReady();
-  } else {
-    metronome.disableAudio();
-    audioReady.value = false;
+/** Starts audio output if sound is on. The browser ignores this until the page has been pressed. */
+function requestAudio() {
+  if (!metronome.isAudioBlocked()) return;
+  metronome.unlockAudio();
+  window.setTimeout(refreshAudioBlocked, AUDIO_GRACE_MS);
+}
+
+/** A key pressed on a button also clicks it, and that click is what should do the unlocking. */
+function handleUnlockKey(event: KeyboardEvent) {
+  if (!(event.target instanceof HTMLButtonElement)) requestAudio();
+}
+
+function handleAudioToggle(enabled: boolean) {
+  // While the browser holds the sound back, pressing the knob means "let me hear it", not "off".
+  if (!enabled && metronome.isAudioBlocked()) {
+    requestAudio();
+    return;
   }
+  soundEnabled.value = enabled;
+  window.localStorage.setItem(SOUND_STORAGE_KEY, enabled ? 'on' : 'off');
+  metronome.setAudioEnabled(enabled);
+  requestAudio();
+  refreshAudioBlocked();
 }
 
 /**
@@ -1083,6 +1102,10 @@ function applyTheme(mode: ThemeMode) {
 function persistTheme(mode: ThemeMode) {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(THEME_STORAGE_KEY, mode);
+}
+
+function resolveStoredSound(): boolean {
+  return typeof window === 'undefined' || window.localStorage.getItem(SOUND_STORAGE_KEY) !== 'off';
 }
 
 function resolveStoredTheme(): ThemeMode {

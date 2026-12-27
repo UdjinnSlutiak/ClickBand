@@ -23,15 +23,15 @@ ClickBand.sln
 
 ### Configuration
 
-Settings are sourced from `appsettings*.json` + environment variables (preferred in production).
+Defaults live in `appsettings.json`. Under Compose everything is set in one `.env` file, which `docker-compose.yml` maps to the containers.
 
 | Environment variable | Description |
 | --- | --- |
-| `TELEGRAM__BOTTOKEN` | Telegram bot token used to send messages. |
-| `TELEGRAM__WEBHOOKSECRET` | Shared secret expected in the webhook header. |
-| `TELEGRAM__BASEPUBLICURL` | Public URL used for invite links. |
-| `REDIS_CONNECTION_STRING` | Redis endpoint (`host:port`). |
-| `ROOMS__*`, `SYNCHRONIZATION__*` | Override defaults for tempo, TTL, sync lead time and drift thresholds. `SYNCHRONIZATION__PINGSAMPLESIZE` and `SYNCHRONIZATION__RESYNCINTERVALMS` are pushed to clients and drive their clock-offset bursts and the refresh between runs (never while playing). `SYNCHRONIZATION__ALIGNAFTERMS` (default 3000) is how long after the first beat the one-time alignment happens. |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot token used to send messages. |
+| `TELEGRAM_WEBHOOK_SECRET` | Shared secret expected in the webhook header. |
+| `APP_PUBLIC_ORIGIN` | Public URL used for invite links. |
+| `NGROK_AUTHTOKEN`, `NGROK_PUBLIC_URL` | Tunnel credentials and static URL; the Telegram webhook is registered on that URL. |
+| `ROOMS_*`, `SYNC_*` | Override defaults for tempo, TTL, sync lead time and drift thresholds. `SYNC_PING_SAMPLE_SIZE` and `Synchronization:ResyncIntervalMs` (appsettings) are pushed to clients and drive their clock-offset bursts and the refresh between runs (never while playing). `SYNC_ALIGN_AFTER_MS` (default 3000) is how long after the first beat the one-time alignment happens. |
 
 ## Frontend
 
@@ -57,7 +57,7 @@ Settings are sourced from `appsettings*.json` + environment variables (preferred
     detection, a manual string lock, chromatic mode, a reference-tone pitch pipe and A4
     calibration from 415–466 Hz, across guitar (6/7/12-string), bass (4/5/6), ukulele, mandolin,
     banjo and the bowed strings, with the usual alternate tunings for each.
-* **Environment variables** (`env.web.sample`): `VITE_API_BASE_URL`, `VITE_SIGNALR_HUB_URL`.
+* **Environment variables** (optional, build time): `VITE_API_BASE_URL`, `VITE_SIGNALR_HUB_URL`.
 
 To run locally:
 
@@ -69,31 +69,31 @@ npm run dev
 
 ## Docker & Compose
 
-* `src/ClickBand.Api/Dockerfile` – multi-stage .NET publish.
-* `web/Dockerfile` – Node build → Nginx static host.
-* `docker-compose.yml` – orchestrates `clickband-api`, `clickband-web`, and `clickband-redis`. Configure ports via `.env`. The web container reverse-proxies `/api/*` and `/hubs/*` to the API service, so browsers always talk to `http://localhost:${WEB_PORT}`.
-* Sample env files: `.env.sample`, `env.api.sample`, `env.web.sample` (web values are injected at **build** time and are optional unless you need fully-qualified URLs).
-
-Usage:
-
 ```
-cp .env.sample .env
-cp env.api.sample env.api
-cp env.web.sample env.web
-# fill secrets, webhook URL, etc.
-docker compose up --build
+cp .env.sample .env                              # one-time: fill in the Telegram and ngrok values
+
+docker compose --profile tunnel up --build -d    # web, API, Redis and the ngrok tunnel
+docker compose up --build -d                     # the same without the tunnel
+docker compose --profile tunnel down             # stop everything
 ```
 
-After containers start:
+Startup order is enforced by health checks: Redis → `clickband-api` → `clickband-web` → `ngrok`. The web
+container proxies `/api/*` and `/hubs/*` to the API, so the site needs only one address:
+`http://localhost:${WEB_PORT}` locally, or your ngrok URL. The API (`http://localhost:${API_PORT}/health`)
+and Redis ports are bound to this machine only.
 
-1. Hit `http://localhost:${API_PORT}/health` to validate the API/Redis connection.
-2. Serve the Telegram webhook via a public URL (ngrok/tunnel) and register it with Telegram.
-3. Load `http://localhost:${WEB_PORT}` to access the client and verify SignalR events. If you change API URLs, rebuild `clickband-web` so the Vite variables are recompiled (`docker compose build clickband-web`).
+### Tunnel and Telegram
 
-> **Note:** Telegram only renders inline buttons for HTTPS URLs. Set `TELEGRAM__BASEPUBLICURL` to your public HTTPS domain when deploying (ngrok, reverse proxy, etc.).
+1. From the ngrok dashboard take your authtoken and static domain.
+2. In `.env` set `NGROK_AUTHTOKEN`, and set both `NGROK_PUBLIC_URL` and `APP_PUBLIC_ORIGIN` to
+   `https://your-name.ngrok-free.dev`.
+3. Start with the `tunnel` profile. The API registers the Telegram webhook on that URL as it starts.
+
+Logs: `docker compose logs ngrok`. Telegram renders inline buttons only for HTTPS URLs, so bot invites need
+the public origin.
 
 ## Testing & validation
 
 * `dotnet build ClickBand.sln` validates the backend, including SignalR hub compilation.
 * Frontend type-checks via `npm run build`.
-* End-to-end: create a room in the UI, note the invite link, open multiple browser tabs and confirm the metronome stays in sync (drift badge ≤ `SYNCHRONIZATION__MAXDRIFTMS`).
+* End-to-end: create a room in the UI, note the invite link, open multiple browser tabs and confirm the metronome stays in sync (drift badge ≤ `SYNC_MAX_DRIFT_MS`).

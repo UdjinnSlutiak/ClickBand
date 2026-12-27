@@ -1,0 +1,159 @@
+/* ClickBand • Amp / v1
+   Load after component styles, without "scoped". Keep the native reels,
+   stage transitions, tooltip pseudo-elements and all touch targets.
+   Optional: data-amp="lite" on <html>. No external assets. */
+
+/* 1. The two sizes of original KnobAmp share one construction.
+   The old .knob-amp__face spins. The icon on .knob-amp__cap stays upright. */
+body .knob-amp.knob-amp {
+  --amp-disc:linear-gradient(125deg,#af6f29,#ffdf99 31%,#cb8e42 65%,#f7c877);
+  --amp-ring:#f7d48b;
+  --amp-symbol:#281605;
+  --amp-mark:32deg;
+  --amp-grip:linear-gradient(#4d4338,#16130f 67%,#090807);
+}
+@supports (background:repeating-conic-gradient(red,blue)) {
+  body .knob-amp.knob-amp {
+    --amp-grip:linear-gradient(#ffffff21,transparent 46%,#0009),
+      repeating-conic-gradient(from -3deg,#0b0908 0deg,#211c18 2deg,#514942 4deg,#302a24 6deg,#100d0c 11deg,#060504 15deg);
+    --amp-disc:conic-gradient(from -21deg,#996127,#fbe1a0 12%,#c98d40 22%,#a66827 30%,#d2984d 38%,#ffe4a0 51%,#ba7a30 62%,#9c6227 73%,#edb660 84%,#ffdb8e 91%,#996127);
+  }
+}
+body .knob-amp.knob-amp--danger {
+  --amp-disc:linear-gradient(121deg,#913922,#ffb07e 34%,#c9673f 68%,#ffb487);
+  --amp-ring:#ffc28b;
+}
+body .knob-amp.knob-amp--inactive,body .knob-amp.knob-amp:disabled {
+  --amp-disc:linear-gradient(135deg,#5b5145,#302b25 47%,#1e1a16 82%,#3b342a);
+  --amp-ring:#96724c;
+  --amp-symbol:#f6dcaf;
+  --amp-mark:-38deg;
+  opacity:1;
+  filter:none;
+}
+body .knob-amp.knob-amp:disabled { --amp-symbol:#bda886; --amp-ring:#68553c }
+body .knob-amp .knob-amp__face.knob-surface {
+  background:var(--amp-grip);
+  border-color:#0a0806;
+  border-radius:50%;
+  box-shadow:inset 0 2px 1px #fff3,inset 0 -3px 2px #0008,0 2px #090705,0 5px 5px #0009;
+  opacity:1;
+  filter:none;
+  pointer-events:none;
+}
+body .knob-amp .knob-amp__face.knob-surface::before {
+  content:"";
+  position:absolute;
+  top:13%;right:13%;bottom:13%;left:13%;
+  width:auto;height:auto;
+  border:1px solid var(--amp-ring);
+  border-radius:50%;
+  background:var(--amp-disc);
+  box-shadow:0 0 0 1px #281806,0 2px 2px #000b,inset 0 1px 1px #ffffff66,inset 0 -2px 1px #160a004f;
+  filter:none;opacity:1;
+}
+body .knob-amp .knob-amp__face.knob-surface::after {
+  content:"";position:absolute;
+  top:1%;left:47%;right:auto;bottom:auto;
+  width:6%;height:21%;min-width:2px;
+  border:0;border-radius:1px;
+  background:#fff4ce;box-shadow:0 1px 1px 1px #301a08;
+  transform-origin:50% 233.33%;
+  transform:rotate(var(--amp-mark));
+  transition:transform 130ms ease-out;
+  opacity:1;
+}
+body .knob-amp .knob-amp__cap,
+body .knob-amp .knob-amp__cap .slot__number,
+body .knob-amp .knob-amp__cap svg {
+  color:var(--amp-symbol);
+  text-shadow:none;filter:none;opacity:1;
+}
+body .slot--armed .knob-amp .knob-amp__face::before {
+  outline:2px solid #ffe1a1;outline-offset:1px;
+}
+body .knob-amp.knob-amp:focus-visible {outline:2px solid #45d4af;outline-offset:3px}
+
+/* Leave hover and tooltip selectors to ClickBand. */
+body .knob-amp .knob-amp__face.knob-surface::before,
+body .knob-amp .knob-amp__face.knob-surface::after { pointer-events:none }
+
+/* 2. Jewel lamps. Keep the original accents, sizes and lit-state classes. */
+body .plate .jewel-lamp.jewel-lamp {
+  background:radial-gradient(circle at 34% 24%,#ffdfbe 1%,#b9442c 10%,#5a0d0b 24%,#250305 56%,#780d08 73%,#1b0605 79%);
+  box-shadow:0 0 0 1px #a5763b,0 2px 3px #0009,inset 0 0 0 2px #230c06;
+  transition:none;
+}
+body .plate .jewel-lamp.jewel-lamp::after {content:none}
+body .plate .jewel-lamp.jewel-lamp--lit {
+  background:radial-gradient(circle at 39% 31%,#fffbd6 4%,#ffcf48 25%,#ff8610 59%,#af3903 84%);
+  box-shadow:0 0 0 1px #ffd585,0 0 10px #ff8100;
+}
+body .plate .jewel-lamp--accent.jewel-lamp--lit {
+  background:radial-gradient(circle at 40% 32%,#fffef2 14%,#ffe98a 42%,#ffab1f 80%);
+  /* The downbeat has to be told apart at a glance, so it blooms far wider than the others. */
+  box-shadow:0 0 0 1px #fff0bd,0 0 24px 7px #ffa42a;
+}
+body .plate .slot__lamp.jewel-lamp:not(.jewel-lamp--lit) {box-shadow:0 0 0 1px #71452b}
+
+/* 3. Satin brass and oxblood. Keep dimensions, labels and pressed motion. */
+body .plate .lever,body .plate .form-grid button[type="submit"] {
+  background:linear-gradient(171deg,#ffe5a5,#dcaf61 44%,#bc8137 72%,#ecc47a);
+  border-color:#c69446;
+  box-shadow:inset 0 1px #fff0bf,inset 0 -2px #75471b,0 2px 0 #48280e,0 4px 5px #0005;
+  color:#301a07;text-shadow:0 1px #ffedb577;
+}
+/* Only Stop is oxblood; other ghost levers, such as Cancel in a dialog, are not a warning. */
+body .plate .levers .lever.ghost {
+  background:linear-gradient(168deg,#983e30,#651c16 56%,#50130f 72%,#76271c);
+  border-color:#ba7848;color:#ffe6b6;text-shadow:0 1px #250d05;
+  box-shadow:inset 0 1px #d9926f,inset 0 -2px #390e09,0 2px #331608,0 4px 5px #0006;
+}
+body .plate .levers .lever:disabled,body .plate .form-grid button[type="submit"]:disabled {
+  background:#211914;color:#ac9779;border-color:#574534;text-shadow:none;box-shadow:inset 0 1px 3px #0006;opacity:1;
+}
+html[data-theme="light"] .plate .lever:disabled,html[data-theme="light"] .plate .form-grid button[type="submit"]:disabled {
+  color:#796349;background:#e4d5b7;border-color:#b39a70;
+}
+body .plate .lever:not(:disabled):active,body .plate .form-grid button[type="submit"]:not(:disabled):active {
+  box-shadow:inset 0 2px 3px #421a0a77;
+}
+/* 4. Small areas of woven grille behind the beat lamps only. */
+body .plate .movement.riveted {
+  background-color:#1c140e;
+  background-image:repeating-linear-gradient(90deg,#090602aa 0px,#090602aa 1px,transparent 2px,transparent 4px,#110a0588 5px,#21160e 7px),
+    repeating-linear-gradient(3deg,#1f150f 0px,#433220 2px,#61492e 3px,#26180b 4px,#100a06 6px);
+  border-color:#846032;box-shadow:inset 0 2px 6px #000b,0 1px #ffffff1c;
+}
+html[data-theme="light"] .plate .movement.riveted {
+  background-color:#84633b;
+  background-image:repeating-linear-gradient(90deg,#4a331a88 0px,#4a331a88 1px,transparent 2px,transparent 4px,#5a401f66 5px,#6b4d2a 7px),
+    repeating-linear-gradient(3deg,#6b4d2a 0px,#8f6e42 2px,#b08d5a 3px,#7a5a33 4px,#553b1e 6px);
+  border-color:#ad8d5e;box-shadow:inset 0 2px 6px #3a240c99,0 1px #ffffff66;
+}
+body .plate .avatar.knob-surface,body .plate .icon-chip.knob-surface {
+  background:linear-gradient(130deg,#b07b3d,#3f2b18 30%,#16100a 65%,#b48748);
+  box-shadow:0 2px 3px #0005;
+}
+/* 5. Optional Lite mode, independent of theme. No reel or page selectors. */
+html[data-amp="lite"] body::before {content:none}
+html[data-amp="lite"] .knob-amp.knob-amp {
+  --amp-grip:#211c16;--amp-disc:#e2b56c;
+  box-shadow:none;filter:none;
+}
+html[data-amp="lite"] .knob-amp.knob-amp--danger {--amp-disc:#ea956c}
+html[data-amp="lite"] .knob-amp.knob-amp--inactive,html[data-amp="lite"] .knob-amp.knob-amp:disabled {--amp-disc:#37302a}
+html[data-amp="lite"] .knob-amp .knob-amp__face.knob-surface,
+html[data-amp="lite"] .knob-amp .knob-amp__face.knob-surface::before,
+html[data-amp="lite"] .knob-amp .knob-amp__face.knob-surface::after,
+html[data-amp="lite"] .plate.plate,html[data-amp="lite"] .plate .lever,
+html[data-amp="lite"] .plate .lever.ghost,
+html[data-amp="lite"] .plate .form-grid button[type="submit"] {
+  box-shadow:none;transition:none;animation:none;filter:none;
+}
+html[data-amp="lite"] .plate .movement.riveted {background:#211912;box-shadow:none}
+html[data-amp="lite"] .plate .jewel-lamp.jewel-lamp {background:#57211d;box-shadow:0 0 0 1px #976539}
+html[data-amp="lite"] .plate .jewel-lamp.jewel-lamp--lit {background:#ffc442;box-shadow:0 0 0 1px #fff1a2}
+@media (prefers-reduced-motion:reduce){
+ body .knob-amp .knob-amp__face.knob-surface::after {transition:none}
+}
