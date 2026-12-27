@@ -11,6 +11,10 @@ const SCHEDULER_TICK_MS = 25;
 const MAX_OUTPUT_LATENCY_S = 0.25;
 /** Guard against runaway loops if a payload ever carries a degenerate interval. */
 const MAX_BEATS_PER_PUMP = 128;
+/** Audio-clock readings kept for the first-click measurement: about the last 3 s of ticks. */
+const MAX_AUDIO_SAMPLES = 120;
+/** An output timestamp further behind the context than this is not believable. */
+const MAX_TIMESTAMP_LAG_S = 0.5;
 
 /**
  * Pulse length per accent. The Vibration API exposes duration and nothing else — there is no
@@ -41,6 +45,11 @@ const getAudioContextCtor = () => {
  * audio time once, then queues every click a fixed window ahead of playback. Timer jitter and
  * background-tab throttling therefore affect only when the queue is topped up, never when a
  * click is heard. Visual beat callbacks stay on ordinary timers, where a few ms do not matter.
+ *
+ * Once anchored the grid is rigid. The only thing that moves it during a run is
+ * `applyAlignment`, called once with the correction the server worked out.
+ *
+ * "Local" times are performance.now(): monotonic, so a system clock adjustment cannot shift them.
  */
 export class MetronomeEngine {
   private schedulerId: number | null = null;
@@ -57,6 +66,13 @@ export class MetronomeEngine {
   private vibrationEnabled = false;
   private anchorServerMs = 0;
   private anchorAudioTime = 0;
+  /** Read once per anchor: browsers report a value that wanders, and following it is audible. */
+  private anchorLatencyS = 0;
+  /** Whether the anchor was taken on a running context and has been valid ever since. */
+  private audioAnchored = false;
+  /** Local time at which audio time zero would have been heard, sampled over and over. */
+  private audioSamples: number[] = [];
+  private audioResetListener: (() => void) | null = null;
 
   async enableAudio(): Promise<boolean> {
     if (this.isAudioEnabled()) {
@@ -67,7 +83,16 @@ export class MetronomeEngine {
       return false;
     }
     if (!this.audioContext) {
-      this.audioContext = new Ctor();
+      const created = new Ctor();
+      this.audioContext = created;
+      created.addEventListener('statechange', () => {
+        if (created.state === 'running') {
+          this.recoverAudioGrid();
+        } else {
+          // Audio time stands still while suspended, so the anchor no longer means anything.
+          this.audioAnchored = false;
+        }
+      });
     }
     try {
       await this.audioContext.resume();
@@ -78,10 +103,7 @@ export class MetronomeEngine {
       }
       this.primeAudio();
       this.audioEnabled = true;
-      // Audio time only becomes meaningful once the context runs, so re-anchor a running grid.
-      if (this.payload) {
-        this.reanchor();
-      }
+      this.recoverAudioGrid();
       return true;
     } catch {
       return false;
@@ -153,6 +175,16 @@ export class MetronomeEngine {
     return this.schedulerId !== null;
   }
 
+  /** The run being played, or null when stopped. */
+  currentRun(): MetronomeSyncPayload | null {
+    return this.payload;
+  }
+
+  /** Called when audio had to be re-anchored mid-run, which calls for a fresh alignment. */
+  onAudioReset(listener: () => void): void {
+    this.audioResetListener = listener;
+  }
+
   onBeat(listener: BeatListener): () => void {
     this.listeners.push(listener);
     return () => {
@@ -161,17 +193,34 @@ export class MetronomeEngine {
   }
 
   /**
-   * Applies a freshly measured clock offset. Clicks already queued inside the lookahead window
-   * keep the old mapping (worst case LOOKAHEAD_MS of stale correction); everything scheduled
-   * afterwards uses the new one.
+   * When the first beat of this run was heard, on the local clock.
+   *
+   * Taken from the audio clock rather than from the plan, so it includes everything the start
+   * could not know: a coarse first reading of audio time, and an output latency that browsers
+   * only report properly once sound is flowing. Null when nothing is playing.
    */
-  applyDriftCorrection(offsetMs: number): void {
-    this.clockOffsetMs = offsetMs;
+  firstClickLocalMs(): number | null {
+    if (!this.payload) {
+      return null;
+    }
+    if (!this.audioAnchored || this.audioSamples.length === 0) {
+      // No sound on this device; its lamp and vibration follow the plain clock.
+      return this.startAtServerMs - this.clockOffsetMs;
+    }
+    const sorted = [...this.audioSamples].sort((a, b) => a - b);
+    return this.beatAudioTime(0) * 1000 + sorted[Math.floor(sorted.length / 2)];
+  }
+
+  /**
+   * Moves the grid by the amount the server asked for. Clicks already queued inside the
+   * lookahead window stay where they are; the next one lands in the corrected place.
+   */
+  applyAlignment(adjustMs: number, clockOffsetMs: number): void {
     if (!this.payload) {
       return;
     }
-    this.reanchor();
-    this.pump();
+    this.anchorAudioTime += adjustMs / 1000;
+    this.clockOffsetMs = clockOffsetMs;
   }
 
   dispose(): void {
@@ -185,12 +234,63 @@ export class MetronomeEngine {
   }
 
   private serverNow(): number {
-    return Date.now() + this.clockOffsetMs;
+    return performance.now() + this.clockOffsetMs;
   }
 
   private reanchor(): void {
     this.anchorServerMs = this.serverNow();
-    this.anchorAudioTime = this.audioContext?.currentTime ?? 0;
+    const ctx = this.audioContext;
+    this.anchorAudioTime = ctx?.currentTime ?? 0;
+    this.anchorLatencyS = ctx ? this.outputLatencySeconds(ctx) : 0;
+    this.audioAnchored = ctx?.state === 'running';
+    this.audioSamples = [];
+  }
+
+  /**
+   * Audio time only means something while the context runs, so a grid whose context has just
+   * started, or come back from an interruption, needs a new anchor. Muting does not count.
+   */
+  private recoverAudioGrid(): void {
+    if (!this.payload || this.audioAnchored) {
+      return;
+    }
+    this.reanchor();
+    this.audioResetListener?.();
+  }
+
+  /** The audio time to schedule a beat for so that it is heard on the grid. */
+  private beatAudioTime(index: number): number {
+    return (
+      this.anchorAudioTime +
+      (this.beatServerTime(index) - this.anchorServerMs) / 1000 -
+      this.anchorLatencyS
+    );
+  }
+
+  /**
+   * One reading of how audio time maps to local time at the speaker. The output timestamp says
+   * so directly; where it is missing or implausible, the clock plus reported latency stands in.
+   */
+  private sampleAudioClock(): void {
+    const ctx = this.audioContext;
+    if (!ctx || !this.audioAnchored || ctx.state !== 'running') {
+      return;
+    }
+    const now = performance.now();
+    let sample = now - (ctx.currentTime - this.outputLatencySeconds(ctx)) * 1000;
+
+    const stamp = ctx.getOutputTimestamp?.();
+    if (stamp?.contextTime && stamp.performanceTime) {
+      const lag = ctx.currentTime - stamp.contextTime;
+      if (lag > 0 && lag < MAX_TIMESTAMP_LAG_S && Math.abs(now - stamp.performanceTime) < 1000) {
+        sample = stamp.performanceTime - stamp.contextTime * 1000;
+      }
+    }
+
+    this.audioSamples.push(sample);
+    if (this.audioSamples.length > MAX_AUDIO_SAMPLES) {
+      this.audioSamples.shift();
+    }
   }
 
   private beatServerTime(index: number): number {
@@ -201,13 +301,26 @@ export class MetronomeEngine {
     if (!this.payload) {
       return;
     }
-    const horizon = this.serverNow() + LOOKAHEAD_MS;
+    this.sampleAudioClock();
     let scheduled = 0;
-    while (this.beatServerTime(this.nextBeatIndex) <= horizon && scheduled < MAX_BEATS_PER_PUMP) {
+    while (this.isDue(this.nextBeatIndex) && scheduled < MAX_BEATS_PER_PUMP) {
       this.scheduleBeat(this.nextBeatIndex);
       this.nextBeatIndex += 1;
       scheduled += 1;
     }
+  }
+
+  private isDue(index: number): boolean {
+    if (this.beatServerTime(index) <= this.serverNow() + LOOKAHEAD_MS) {
+      return true;
+    }
+    // With a long output latency the click has to be queued well before the beat itself.
+    const ctx = this.audioContext;
+    return (
+      this.audioAnchored &&
+      !!ctx &&
+      this.beatAudioTime(index) <= ctx.currentTime + LOOKAHEAD_MS / 1000
+    );
   }
 
   private scheduleBeat(index: number): void {
@@ -220,11 +333,7 @@ export class MetronomeEngine {
     if (this.audioEnabled && ctx && ctx.state === 'running') {
       // Sound leaves the speakers outputLatency after the time it is scheduled for, so pull the
       // click forward by that amount to keep what listeners hear aligned across devices.
-      const when =
-        this.anchorAudioTime +
-        (beatServerMs - this.anchorServerMs) / 1000 -
-        this.outputLatencySeconds(ctx);
-      this.playClick(accent, Math.max(ctx.currentTime, when));
+      this.playClick(accent, Math.max(ctx.currentTime, this.beatAudioTime(index)));
     }
 
     const uiDelay = Math.max(0, beatServerMs - this.serverNow());

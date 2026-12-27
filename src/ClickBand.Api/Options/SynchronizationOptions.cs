@@ -9,6 +9,12 @@ public sealed class SynchronizationOptions
 
     public int LeadTimeMs { get; set; } = 1500;
 
-    /// <summary>Interval at which clients re-run a synchronization burst to correct clock drift.</summary>
+    /// <summary>How long after the first beat every client reports it and is aligned, once per run.</summary>
+    public int AlignAfterMs { get; set; } = 3000;
+
+    /// <summary>
+    /// Interval at which clients refresh their clock estimate while the metronome is stopped.
+    /// Never applied to a running metronome.
+    /// </summary>
     public int ResyncIntervalMs { get; set; } = 15000;
 }

@@ -151,9 +151,11 @@ import TunerPanel from '@/components/TunerPanel.vue';
 import { createRoom, fetchRoom } from '@/services/apiClient';
 import { resolveHubUrl } from '@/config';
 import { MetronomeEngine } from '@/services/metronomeEngine';
+import { ClockLink, type PeerClockSample } from '@/services/clockLink';
 import { AudioStreamSession, type StreamHealth } from '@/services/audioStream';
 import { INSTRUMENTS, type InstrumentOption } from '@/constants/instruments';
 import type {
+  AlignmentResult,
   ClockSyncResponse,
   ConnectionStatus,
   MetronomeSyncPayload,
@@ -225,7 +227,8 @@ const errorMessage = ref<string | null>(null);
 const currentRoomId = ref<string | null>(roomIdInput.value || null);
 const metronome = new MetronomeEngine();
 const currentBeat = ref<number | null>(null);
-const clockOffsetMs = ref(0);
+/** Server time minus performance.now(). Until measured, trust the system clock. */
+const clockOffsetMs = ref(Date.now() - performance.now());
 /** How far the clock estimate moved since the previous synchronization burst. */
 const driftMs = ref<number | null>(null);
 /** Uncertainty of the current estimate, bounded by half of the best round trip. */
@@ -235,6 +238,7 @@ const pingSampleSize = ref(DEFAULT_PING_SAMPLE_SIZE);
 const resyncIntervalMs = ref(DEFAULT_RESYNC_INTERVAL_MS);
 let hasClockEstimate = false;
 let resyncTimerId: number | null = null;
+let alignmentTimerId: number | null = null;
 const audioReady = ref(false);
 const audioErrorKey = ref<TranslationKey | null>(null);
 const audioError = computed(() => (audioErrorKey.value ? t(audioErrorKey.value) : null));
@@ -299,6 +303,12 @@ const audioStream = new AudioStreamSession(
   }
 );
 
+/** Lets devices on the same router compare clocks directly instead of through the server. */
+const clockLink = new ClockLink(
+  (target, payload) => sendSignal(target, payload),
+  () => (hasClockEstimate ? clockOffsetMs.value : null)
+);
+
 const vibrationReady = ref(false);
 const vibrationErrorKey = ref<TranslationKey | null>(null);
 const vibrationError = computed(() =>
@@ -332,6 +342,10 @@ const hubUrl = resolveHubUrl();
 
 onMounted(() => {
   metronome.onBeat((beat) => (currentBeat.value = beat));
+  metronome.onAudioReset(() => {
+    const run = metronome.currentRun();
+    if (run) scheduleAlignment(run, run.alignAfterMs);
+  });
   audioReady.value = metronome.isAudioEnabled();
   if (currentRoomId.value) {
     joinRoom(currentRoomId.value);
@@ -340,6 +354,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopResyncLoop();
+  cancelAlignment();
+  clockLink.dispose();
   metronome.dispose();
   audioStream.dispose();
   connection.value?.stop();
@@ -420,18 +436,17 @@ async function measureClockOffset(roomId: string): Promise<ClockSample | null> {
   while (sample < pingSampleSize.value) {
     if (hub.state !== HubConnectionState.Connected) break;
 
-    const wallClockAtSend = Date.now();
     const startedAt = performance.now();
     const response = (await hub.invoke(
       'PingServer',
       roomId,
       clientId.value,
-      wallClockAtSend
+      Date.now()
     )) as ClockSyncResponse;
     // performance.now() is monotonic, so the round trip survives a system clock adjustment.
     const rttMs = performance.now() - startedAt;
     const serverTime = new Date(response.serverTimestampUtc).getTime();
-    const offsetMs = serverTime - (wallClockAtSend + rttMs / 2);
+    const offsetMs = serverTime - (startedAt + rttMs / 2);
 
     if (!best || rttMs < best.rttMs) {
       best = { offsetMs, rttMs };
@@ -447,23 +462,87 @@ async function measureClockOffset(roomId: string): Promise<ClockSample | null> {
   return best;
 }
 
-async function synchronizeClock(roomId: string) {
-  const sample = await measureClockOffset(roomId);
-  if (!sample) return;
+/**
+ * Measures against the server and, where there is one, over the direct link. The peer sample is
+ * dropped unless it beat the server's round trip, since that bounds how wrong each can be.
+ */
+async function measureClocks(
+  roomId: string
+): Promise<{ server: ClockSample; peer: PeerClockSample | null } | null> {
+  const [server, peer] = await Promise.all([measureClockOffset(roomId), clockLink.measure()]);
+  if (!server) return null;
+  return { server, peer: peer && peer.rttMs < server.rttMs ? peer : null };
+}
 
-  const previousOffset = hasClockEstimate ? clockOffsetMs.value : null;
-  clockOffsetMs.value = sample.offsetMs;
+/** Refreshes the estimate the next start will use. Never moves a metronome that is playing. */
+async function synchronizeClock(roomId: string) {
+  const samples = await measureClocks(roomId);
+  // A run may have started during the burst; its alignment owns the clock from then on.
+  if (!samples || metronome.isRunning()) return;
+
+  const { server, peer } = samples;
+  const viaPeer = peer !== null && peer.peerServerOffsetMs !== null;
+  const offsetMs = viaPeer ? peer.offsetMs + peer.peerServerOffsetMs! : server.offsetMs;
+
+  driftMs.value = hasClockEstimate ? Math.abs(offsetMs - clockOffsetMs.value) : null;
+  clockOffsetMs.value = offsetMs;
   hasClockEstimate = true;
-  syncAccuracyMs.value = sample.rttMs / 2;
-  driftMs.value = previousOffset === null ? null : Math.abs(sample.offsetMs - previousOffset);
-  metronome.applyDriftCorrection(sample.offsetMs);
+  syncAccuracyMs.value = (viaPeer ? peer.rttMs : server.rttMs) / 2;
 
   console.info('[clickband] Clock sync complete', {
     roomId,
-    offsetMs: sample.offsetMs,
-    rttMs: sample.rttMs,
+    offsetMs,
+    serverRttMs: server.rttMs,
+    peerRttMs: peer?.rttMs ?? null,
     driftMs: driftMs.value
   });
+}
+
+/**
+ * The one correction a run gets. Clocks are measured straight away, while the first beats play;
+ * when the delay is up the first click is reported and the server says how far to move.
+ */
+function scheduleAlignment(run: MetronomeSyncPayload, delayMs: number) {
+  cancelAlignment();
+  const roomId = run.roomId;
+  const measuring = measureClocks(roomId).catch(() => null);
+
+  alignmentTimerId = window.setTimeout(async () => {
+    alignmentTimerId = null;
+    try {
+      const samples = await measuring;
+      const firstClickLocalMs = metronome.firstClickLocalMs();
+      const isCurrent = () => metronome.currentRun()?.runId === run.runId;
+      if (!samples || firstClickLocalMs === null || !isCurrent()) return;
+
+      const result = (await connection.value?.invoke('ReportFirstClick', roomId, {
+        runId: run.runId,
+        firstClickLocalMs,
+        serverOffsetMs: samples.server.offsetMs,
+        peerConnectionId: samples.peer?.peerConnectionId ?? null,
+        peerOffsetMs: samples.peer?.offsetMs ?? null
+      })) as AlignmentResult | null | undefined;
+      if (!result || !isCurrent()) return;
+
+      metronome.applyAlignment(result.adjustMs, result.clockOffsetMs);
+      clockOffsetMs.value = result.clockOffsetMs;
+      hasClockEstimate = true;
+      console.info('[clickband] Metronome aligned', {
+        ...result,
+        serverRttMs: samples.server.rttMs,
+        peerRttMs: samples.peer?.rttMs ?? null
+      });
+    } catch (error) {
+      console.warn('[clickband] Metronome alignment failed', error);
+    }
+  }, Math.max(0, delayMs));
+}
+
+function cancelAlignment() {
+  if (alignmentTimerId !== null) {
+    window.clearTimeout(alignmentTimerId);
+    alignmentTimerId = null;
+  }
 }
 
 function applyServerSyncSettings(response: ClockSyncResponse) {
@@ -478,14 +557,19 @@ function applyServerSyncSettings(response: ClockSyncResponse) {
   }
 }
 
-/** Clock drift accumulates over a session, so the estimate is refreshed for as long as we stay joined. */
+/**
+ * Keeps the estimate fresh between runs, so the next start begins close. A playing metronome is
+ * never touched from here: its one correction is the first-click alignment.
+ */
 function scheduleNextResync(roomId: string) {
   stopResyncLoop();
   resyncTimerId = window.setTimeout(async () => {
     resyncTimerId = null;
     if (currentRoomId.value !== roomId) return;
     try {
-      await synchronizeClock(roomId);
+      if (!metronome.isRunning()) {
+        await synchronizeClock(roomId);
+      }
     } catch (error) {
       console.warn('[clickband] Clock resync failed', error);
     } finally {
@@ -513,6 +597,9 @@ function registerHandlers(hub: HubConnection) {
   hub.onclose(() => (connectionStatus.value = 'disconnected'));
 
   hub.on('RoomSnapshot', (snapshot: RoomSnapshot) => {
+    // Signalling can begin before the JoinRoom call itself returns, and it needs the room id.
+    currentRoomId.value = snapshot.room.roomId;
+    clockLink.setReference(snapshot.clockReferenceConnectionId ?? null, hub.connectionId);
     roomState.value = snapshot.room;
     participants.value = snapshot.participants;
     presets.value = snapshot.presets ?? [];
@@ -581,7 +668,12 @@ function registerHandlers(hub: HubConnection) {
   });
 
   hub.on('Signal', (fromConnectionId: string, payload: string) => {
+    if (clockLink.handleSignal(fromConnectionId, payload)) return;
     void audioStream.handleSignal(fromConnectionId, payload);
+  });
+
+  hub.on('ClockReferenceChanged', (referenceConnectionId: string) => {
+    clockLink.setReference(referenceConnectionId, hub.connectionId);
   });
 
   hub.on('PresetCleared', (slot: number) => {
@@ -596,6 +688,9 @@ function registerHandlers(hub: HubConnection) {
 
   hub.on('MetronomeStart', (payload: MetronomeSyncPayload) => {
     metronome.start(payload, clockOffsetMs.value);
+    const untilFirstBeat =
+      new Date(payload.startAtUtc).getTime() - (performance.now() + clockOffsetMs.value);
+    scheduleAlignment(payload, untilFirstBeat + payload.alignAfterMs);
     currentBeat.value = 0;
     if (roomState.value) {
       roomState.value = {
@@ -609,6 +704,7 @@ function registerHandlers(hub: HubConnection) {
   });
 
   hub.on('MetronomeStop', (state: RoomState) => {
+    cancelAlignment();
     metronome.stop();
     currentBeat.value = null;
     roomState.value = state;
@@ -761,6 +857,8 @@ async function handleLeaveRoom() {
   }
 
   stopResyncLoop();
+  cancelAlignment();
+  clockLink.dispose();
   metronome.stop();
   roomState.value = null;
   participants.value = [];

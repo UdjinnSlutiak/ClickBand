@@ -27,6 +27,8 @@ export interface RoomSnapshot {
   inviteUrl: string;
   /** Who is already streaming audio into the room, if anyone. */
   broadcasterClientId?: string | null;
+  /** The member whose clock the others measure against over the local network. */
+  clockReferenceConnectionId?: string | null;
 }
 
 export interface RoomResponsePayload {
@@ -50,6 +52,19 @@ export interface MetronomeSyncPayload {
   serverTimestampUtc: string;
   startAtUtc: string;
   timeSignature?: string;
+  /** Identifies this run in the first-click report. */
+  runId: string;
+  /** How long after the first beat clients report it and get aligned. */
+  alignAfterMs: number;
+}
+
+export interface AlignmentResult {
+  /** How far to move the click: positive is later, negative is earlier. */
+  adjustMs: number;
+  /** Server time minus local time, as the server settled it. */
+  clockOffsetMs: number;
+  /** Whether clocks were compared over the direct link instead of the hub. */
+  viaPeer: boolean;
 }
 
 export interface ClockSyncResponse {
@@ -57,7 +72,7 @@ export interface ClockSyncResponse {
   maxDriftMs: number;
   /** Ping samples the client should take per synchronization burst. */
   pingSampleSize: number;
-  /** How often the client should re-estimate its clock offset, in milliseconds. */
+  /** How often the client should re-estimate its clock offset while stopped, in milliseconds. */
   resyncIntervalMs: number;
 }
 

@@ -37,6 +37,7 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
 builder.Services.AddSingleton<IRoomRepository, RedisRoomRepository>();
 builder.Services.AddSingleton<IRoomLinkBuilder, RoomLinkBuilder>();
 builder.Services.AddSingleton<ISyncPayloadFactory, SyncPayloadFactory>();
+builder.Services.AddSingleton<IMetronomeAligner, MetronomeAligner>();
 builder.Services.AddSingleton<IRoomService, RoomService>();
 builder.Services.AddSingleton<ITelegramWebhookService, TelegramWebhookService>();
 builder.Services.AddHostedService<TelegramWebhookRegistrationService>();

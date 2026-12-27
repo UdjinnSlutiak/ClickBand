@@ -8,6 +8,6 @@ public record ClockSyncResponse
     /// <summary>Number of ping samples the client should take per synchronization burst.</summary>
     public required int PingSampleSize { get; init; }
 
-    /// <summary>How often the client should re-estimate its clock offset, in milliseconds.</summary>
+    /// <summary>How often the client should re-estimate its clock offset while stopped, in milliseconds.</summary>
     public required int ResyncIntervalMs { get; init; }
 }

@@ -31,7 +31,7 @@ Settings are sourced from `appsettings*.json` + environment variables (preferred
 | `TELEGRAM__WEBHOOKSECRET` | Shared secret expected in the webhook header. |
 | `TELEGRAM__BASEPUBLICURL` | Public URL used for invite links. |
 | `REDIS_CONNECTION_STRING` | Redis endpoint (`host:port`). |
-| `ROOMS__*`, `SYNCHRONIZATION__*` | Override defaults for tempo, TTL, sync lead time and drift thresholds. `SYNCHRONIZATION__PINGSAMPLESIZE` and `SYNCHRONIZATION__RESYNCINTERVALMS` are pushed to clients and drive their clock-offset bursts and periodic resync. |
+| `ROOMS__*`, `SYNCHRONIZATION__*` | Override defaults for tempo, TTL, sync lead time and drift thresholds. `SYNCHRONIZATION__PINGSAMPLESIZE` and `SYNCHRONIZATION__RESYNCINTERVALMS` are pushed to clients and drive their clock-offset bursts and the refresh between runs (never while playing). `SYNCHRONIZATION__ALIGNAFTERMS` (default 3000) is how long after the first beat the one-time alignment happens. |
 
 ## Frontend
 
@@ -43,6 +43,12 @@ Settings are sourced from `appsettings*.json` + environment variables (preferred
   * Live participant list with relative timestamps.
   * Connection state badge (idle/connecting/connected/reconnecting/disconnected).
   * Local metronome engine aligns playback to server schedule within a few ms.
+  * One alignment per run: 3 s after the first beat each client reports when it actually played it
+    (`ReportFirstClick`), the server answers with how far to move, and the grid is then left alone
+    until the metronome stops or a device's audio is enabled or interrupted mid-run.
+  * Clocks are compared over a direct WebRTC data channel (`services/clockLink.ts`) with the
+    longest-connected member when that is faster than the hub, i.e. on a shared router. Anyone
+    without a direct path falls back to the hub measurement on their own.
   * Two site modes on one bench, chosen with the mode drum in the masthead. Both stay mounted, so
     switching to the tuner never leaves the room, drops the clock sync or stops the metronome.
   * Instrument tuner (`services/tuner.ts`): microphone pitch detection by the McLeod Pitch Method

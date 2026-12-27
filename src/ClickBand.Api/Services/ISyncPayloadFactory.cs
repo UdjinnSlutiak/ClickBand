@@ -32,6 +32,7 @@ public sealed class SyncPayloadFactory : ISyncPayloadFactory
             BeatIntervalMs = state.BeatIntervalMs,
             ServerTimestampUtc = now,
             StartAtUtc = startAt,
+            AlignAfterMs = _options.AlignAfterMs,
             TimeSignature = state.TimeSignature
         };
     }
